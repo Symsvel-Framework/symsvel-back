@@ -7,14 +7,17 @@ on:
     branches: [dev, main]
     types: [opened, synchronize, reopened]
   workflow_dispatch:
+  schedule:
+    - cron: '19 4 * * 1'
 
 # Avoid spending Actions minutes on obsolete commits of the same branch/PR.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   test:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -109,7 +112,7 @@ jobs:
   native-dev-resolution:
     # The isolated module QA jobs can resolve stable dependencies. This job
     # exercises the joint dev-dev constraints of a real new project.
-    if: github.ref == 'refs/heads/dev' || github.event.pull_request.head.ref == 'dev'
+    if: github.event_name == 'schedule' || github.ref == 'refs/heads/dev' || github.base_ref == 'dev' || github.event.pull_request.head.ref == 'dev'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -117,6 +120,8 @@ jobs:
         variant: [bo-only, all, tracking]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
@@ -133,6 +138,7 @@ jobs:
           php tests/Fixtures/Composer/prepare-native-dev-resolution.php "$target" --prepare "${{ matrix.variant }}"
           composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
           php tests/Fixtures/Composer/prepare-native-dev-resolution.php "$target" --verify "${{ matrix.variant }}"
+          composer --working-dir="$target" audit --locked
 
   # Installation smoke temporairement désactivé.
   # À réactiver lors du chantier modules / interfaces SvelteKit.
@@ -185,11 +191,13 @@ jobs:
 
   windows-installation:
     # Real development channel, not a modified source checkout or mocked Composer.
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
+    if: github.event_name == 'schedule' || (github.event_name != 'pull_request' && github.ref == 'refs/heads/dev')
     runs-on: windows-2025
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-cli
