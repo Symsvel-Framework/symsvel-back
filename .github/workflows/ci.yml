@@ -7,14 +7,17 @@ on:
     branches: [dev, main]
     types: [opened, synchronize, reopened]
   workflow_dispatch:
+  schedule:
+    - cron: '19 4 * * 1'
 
 # Avoid spending Actions minutes on obsolete commits of the same branch/PR.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   test:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -106,6 +109,37 @@ jobs:
           php bin/console debug:router symsvel_core_liveness --env=test
           php vendor/bin/phpunit tests/Integration/CoreHealthHttpTest.php --display-skipped
 
+  native-dev-resolution:
+    # The isolated module QA jobs can resolve stable dependencies. This job
+    # exercises the joint dev-dev constraints of a real new project.
+    if: github.event_name == 'schedule' || github.ref == 'refs/heads/dev' || github.base_ref == 'dev' || github.event.pull_request.head.ref == 'dev'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [bo-only, all, tracking]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, pdo_sqlite, sodium
+          coverage: none
+          tools: composer:v2
+      - name: Resolve all native modules from the official dev branches
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          target="$(mktemp -d)"
+          php tests/Fixtures/Composer/prepare-native-dev-resolution.php "$target" --prepare "${{ matrix.variant }}"
+          composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
+          php tests/Fixtures/Composer/prepare-native-dev-resolution.php "$target" --verify "${{ matrix.variant }}"
+          composer --working-dir="$target" audit --locked
+
   # Installation smoke temporairement désactivé.
   # À réactiver lors du chantier modules / interfaces SvelteKit.
 #   installation-smoke:
@@ -153,3 +187,37 @@ jobs:
 #           test ! -e bo/package.json
 #           test ! -e app/package.json
 #           test ! -e front/package.json
+
+
+  windows-installation:
+    # Real development channel, not a modified source checkout or mocked Composer.
+    if: github.event_name == 'schedule' || (github.event_name != 'pull_request' && github.ref == 'refs/heads/dev')
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || github.ref }}
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-cli
+          ref: dev
+          path: .symcli-ci
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, pdo_sqlite, sodium, mbstring, curl, zip
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run native Windows create-project and both HTTP Setup phases
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: '0'
+          COMPOSER_NO_INTERACTION: '1'
+        run: python tests/Fixtures/Windows/check-dev-installation.py .symcli-ci/bin/symsvel "$env:RUNNER_TEMP/symsvel full CT"

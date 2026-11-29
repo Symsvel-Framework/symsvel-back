@@ -16,3 +16,10 @@ nelmio_cors:
             allow_credentials: true
             max_age: 600
         '^/apibo(?:/|$)': ~
+        # App browser session transport only; business/public endpoints remain credential-free.
+        '^/apiopen/auth/browser(?:/|$)':
+            allow_methods: ['POST', 'OPTIONS']
+            allow_headers: ['Content-Type']
+            allow_credentials: true
+            max_age: 600
+        '^/apiopen(?:/|$)': ~

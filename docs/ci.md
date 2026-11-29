@@ -1,6 +1,6 @@
 # Intégration continue
 
-Depuis le 22/11/2026, la CI des dépôts publics SymSvel s'exécute sur **GitHub-hosted Ubuntu 24.04**, sans runner local. `.github/workflows/ci.yml` utilise PHP 8.4, Composer et PHPUnit ; déclencheurs : push sur `dev` et `main`, PR vers `dev` et `main`. `ci.yml.stub` est une archive inactive.
+Depuis le 22/11/2026, la CI des dépôts publics SymSvel s'exécute sur **GitHub-hosted Ubuntu 24.04 et Windows Server 2025**, sans runner local. `.github/workflows/ci.yml` utilise PHP 8.4, Composer et PHPUnit ; déclencheurs : push sur `dev` et `main`, PR vers `dev` et `main`. `ci.yml.stub` est une archive inactive.
 
 Les runners auto-hébergés du mainteneur restent réservés aux dépôts privés `symsvel-packages` et `symsvel-recipes`. Les validations CI ne remplacent pas les crash-tests locaux.
 
@@ -22,3 +22,17 @@ L'audit du lock a détecté neuf avis concernant `twig/twig` (CVE-2026-133763 à
 Le Back requiert Core `^1.2.1` et Tooling `^1.4`. Régénérer le lock par `composer update symsvel-framework/core symsvel-framework/tooling --with-dependencies --minimal-changes --no-scripts`, puis valider le manifeste et les audits complet et production. Le test `StandaloneSetupPhpCliTest` exige désormais le résolveur PHP CLI dans Tooling stable : une absence est un échec, pas un test ignoré. Le parcours de premier déploiement utilise encore `composer install` avec les dépendances de développement ; `--no-dev` n'est pas validé pour le Setup initial.
 
 `ComposerStableLockTest` vérifie explicitement les contraintes du manifeste (`^1.2.1`, `^1.4`), les versions stables minimales (Core 1.2.1, Tooling 1.4.0), le content-hash du lock et la cohérence des références source/dist. Lors d'une promotion, ces assertions doivent être actualisées avec le manifeste et le lock généré par Composer.
+
+Sur dev, le job `windows-installation` exécute la vraie création de projet avec la CLI dev, les deux phases du Setup HTTP en SQLite, les builds BO/App/Front, la documentation et le healthcheck. Le premier succès complet est le [run 45876116082](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/45876116082). La CI ne remplace pas le CT indépendant sur Windows 11 ni la qualification des serveurs HTTP permanents et des autres moteurs SQL.
+
+## CI and dependency maintenance (2026-11-29)
+
+Pushes to `dev` and `main`, pull requests targeting either branch (opened, synchronize, reopened), and manual dispatch run the existing QA. Feature-branch pushes no longer duplicate PR checks; superseded executions of the same ref are cancelled. A dev-to-main promotion may intentionally validate both the dev commit and the PR merge ref. Release, deployment and runner responsibilities are unchanged.
+
+Dependabot configuration targets `dev` for weekly grouped version updates. Major upgrades require an explicit compatibility review; SymSvel's own package versions are maintained by the coordinated release process, not Dependabot. No automatic merge. The config becomes active on the default branch; confirm group acceptance and first run after promotion. Security updates use the default branch and are not constrained by the version-update PR limit. Coordinate bot PRs with the one-open-PR-per-repository rule; never close a security update merely to satisfy that rule. CI and local CT remain distinct gates.
+
+### Dependency baseline and scheduled qualification
+
+The dev skeleton locks Symfony 8.1.12, Doctrine ORM 3.7.5, DBAL 4.6.0, Migrations 3.9.8, DoctrineBundle 3.3.3, MigrationsBundle 4.0.1 and PHPUnit 13.4.8. These are the lockfile's versions, not a claim about the latest upstream versions. The public `symsvel update [PACKAGE]` still delegates to Composer; without a package list Composer can resolve the entire compatible graph and `bump-after-update: true` may raise manifest constraints. Do not change that documented contract silently or pin application dependencies merely to match the skeleton. ADR 0007 requires testing changes before adoption.
+
+Weekly scheduled QA checks out dev for the existing native resolver (BO-only, all, optional Tracking), audits its resolved lock, and runs the real Windows SQLite installation with the existing fixture. The resolver alone is not an installation or a four-engine CT. Tooling separately exercises its database matrix. No production or deployment credentials are used.
