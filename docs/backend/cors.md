@@ -52,8 +52,8 @@ lorsqu'elle est déclarée.
 Le cookie de renouvellement de production est
 `__Host-symsvel-bo-refresh` (`Secure`, `HttpOnly`, `SameSite=Strict`,
 `Path=/`, sans attribut Domain).
-Seul le chemin `^/apibo/auth/browser(?:/|$)` active
-`allow_credentials: true` ; les autres routes restent à `false`.
+Le chemin `^/apibo/auth/browser(?:/|$)` active `allow_credentials: true`,
+comme le préfixe App dédié décrit ci-dessous ; les routes métier restent à `false`.
 L'access token est conservé en mémoire par le navigateur.
 
 En développement local, Auth peut accepter une origine BO HTTP explicite
@@ -74,4 +74,9 @@ sont nécessaires avant de déclarer le comportement validé.
 
 ## API publiques (27/11/2026)
 
-Le préfixe `/apiopen` utilise les mêmes origines exactes publiées par Setup et les mêmes en-têtes/méthodes que `/api`, sans credentials ni wildcard. Cela permet notamment les appels statiques App/Front aux API publiques des modules. Les modules restent responsables de leurs contrôles d'accès et d'origine ; aucune règle métier GDPR n'est ajoutée au Back. Le seul chemin avec credentials reste le transport navigateur BO Auth. Test de configuration dédié ; CT preflight sur les origines réelles requis.
+Le préfixe `/apiopen` utilise les mêmes origines exactes publiées par Setup et les mêmes en-têtes/méthodes que `/api`, sans credentials ni wildcard. Cela permet notamment les appels statiques App/Front aux API publiques des modules. Les modules restent responsables de leurs contrôles d'accès et d'origine ; aucune règle métier GDPR n'est ajoutée au Back. Les seuls chemins avec credentials sont les transports navigateur Auth BO et App. Test de configuration dédié ; CT preflight sur les origines réelles requis.
+
+
+## Authentification navigateur App (29/11/2026)
+
+Le préfixe exact `^/apiopen/auth/browser(?:/|$)` autorise les credentials uniquement pour POST/OPTIONS et Content-Type. Il précède la règle générale /apiopen ; aucun autre endpoint public ni métier ne reçoit d'autorisation CORS avec credentials. Auth vérifie indépendamment l'origine exacte SYMSVEL_APP_ORIGIN publiée par Setup. Le cookie App host-only est distinct du BO, Secure/HttpOnly/SameSite=Strict en production, HTTP local limité au développement. Le Back et l'App doivent partager le même site pour que le navigateur transmette le cookie. Les installations existantes doivent appliquer `symsvel update back` avant la mise à jour de l'App. Tests de configuration pour les deux préfixes et leur ordre ; validation HTTP réelle au CT.

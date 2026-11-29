@@ -21,8 +21,11 @@ final class BoBrowserCorsConfigurationTest extends TestCase
         self::assertNull($cors['paths']['^/apibo(?:/|$)']);
         self::assertArrayHasKey('^/apiopen(?:/|$)', $cors['paths']);
         self::assertNull($cors['paths']['^/apiopen(?:/|$)']);
-        self::assertSame(['^/apibo/auth/browser(?:/|$)'], array_keys(array_filter($cors['paths'], static fn ($path) => ($path['allow_credentials'] ?? false) === true)));
-        self::assertSame('^/apibo/auth/browser(?:/|$)', array_key_first($cors['paths']) === '^/api(?:/|$)'
-            ? array_keys($cors['paths'])[1] : '');
+        self::assertSame(['Content-Type'], $cors['paths']['^/apiopen/auth/browser(?:/|$)']['allow_headers']);
+        self::assertSame(['POST', 'OPTIONS'], $cors['paths']['^/apiopen/auth/browser(?:/|$)']['allow_methods']);
+        self::assertSame(['^/apibo/auth/browser(?:/|$)', '^/apiopen/auth/browser(?:/|$)'], array_keys(array_filter($cors['paths'], static fn ($path) => ($path['allow_credentials'] ?? false) === true)));
+        $paths = array_keys($cors['paths']);
+        self::assertLessThan(array_search('^/apibo(?:/|$)', $paths, true), array_search('^/apibo/auth/browser(?:/|$)', $paths, true));
+        self::assertLessThan(array_search('^/apiopen(?:/|$)', $paths, true), array_search('^/apiopen/auth/browser(?:/|$)', $paths, true));
     }
 }
