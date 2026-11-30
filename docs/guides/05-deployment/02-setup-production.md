@@ -45,3 +45,5 @@ Les diagnostics techniques de stockage et de publication de la configuration son
 Les diagnostics techniques de connexion, de détection du serveur, d'import SQL et de stockage temporaire administrateur sont également en anglais. L'import reste non réversible transactionnellement ; les avertissements de reprise manuelle et la confidentialité des erreurs SQL sont conservés.
 
 Les diagnostics de déclenchement CD sont en anglais. Le Setup ne se ferme que si tous les dépôts configurés ont reçu une réponse HTTP 204 de GitHub ; cette décision est indépendante du texte des messages. Un refus laisse la finalisation disponible pour une reprise sans réinitialisation de la base.
+
+Si la suppression physique du bootstrap échoue après finalisation, le diagnostic technique en anglais rappelle que `setup.json` verrouille déjà l'accès. Vérifiez les permissions sans réinitialiser le Setup.

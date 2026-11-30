@@ -290,7 +290,7 @@ final class StandaloneSetup
             // Remove the native setup code only from this deployed production checkout.
             // The persistent completed state also prevents reopening after a future git pull.
             if (is_file(__FILE__) && !@unlink(__FILE__)) {
-                $messages[] = 'Suppression du bootstrap impossible : accès fermé par setup.json, vérifiez les permissions.';
+                $messages[] = 'Unable to remove Setup bootstrap: access is locked by setup.json; check permissions.';
             }
             $body = '<p>Backend initialisé. Le Setup est fermé sur ce serveur.</p><h2>Déploiement des interfaces</h2>';
             foreach ($messages as $message) {

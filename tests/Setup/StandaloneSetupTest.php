@@ -96,6 +96,19 @@ final class StandaloneSetupTest extends TestCase
         }
     }
 
+    public function testProductionSetupLocksAccessBeforeAttemptingBootstrapRemoval(): void
+    {
+        $source = (string) file_get_contents(dirname(__DIR__, 2).'/src/Setup/StandaloneSetup.php');
+        $completed = strpos($source, 'SetupState::DATABASE_READY, SetupState::COMPLETED');
+        $removal = strpos($source, '@unlink(__FILE__)');
+        $warning = strpos($source, 'Unable to remove Setup bootstrap: access is locked by setup.json; check permissions.');
+        self::assertNotFalse($completed);
+        self::assertNotFalse($removal);
+        self::assertNotFalse($warning);
+        self::assertLessThan($removal, $completed);
+        self::assertLessThan($warning, $removal);
+    }
+
     public function testFrontControllerMustGateRuntimeBeforeSymfonyAutoload(): void
     {
         $front = (string) file_get_contents(dirname(__DIR__, 2).'/public/index.php');
