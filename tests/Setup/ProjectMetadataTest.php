@@ -121,6 +121,7 @@ final class ProjectMetadataTest extends TestCase
         symlink($root.'/target', $root.'/.symsvel/project.json');
         try {
             $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('Invalid project metadata');
             (new ProjectMetadata())->save($root, 'Mon projet', 'xt.localhost');
         } finally {
             @unlink($root.'/.symsvel/project.json');

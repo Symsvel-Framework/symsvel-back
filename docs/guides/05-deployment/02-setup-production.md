@@ -39,3 +39,5 @@ Vérifiez les résultats GitHub Actions : une demande acceptée ne garantit pas 
 Une fois le Setup terminé, vérifiez /api/health, le BO, la connexion, le mail et les interfaces. La route d'installation est verrouillée après finalisation.
 
 [Déploiement des interfaces et mises à jour](03-livraison.md).
+
+Les diagnostics techniques de stockage et de publication de la configuration sont en anglais conformément à ADR 0012. Les validations des formulaires, les fichiers privés, leurs permissions et les mécanismes de reprise restent inchangés.

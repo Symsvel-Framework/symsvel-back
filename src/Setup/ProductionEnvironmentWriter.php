@@ -15,14 +15,14 @@ final class ProductionEnvironmentWriter
         $workspace = dirname($backend);
         $secrets = $workspace.'/secrets';
         if (is_link($secrets) || (file_exists($secrets) && !is_dir($secrets))) {
-            throw new \RuntimeException('Répertoire secrets invalide.');
+            throw new \RuntimeException('Invalid secrets directory.');
         }
         if (!is_dir($secrets) && !mkdir($secrets, 0700) && !is_dir($secrets)) {
-            throw new \RuntimeException('Impossible de créer secrets/.');
+            throw new \RuntimeException('Unable to create secrets/.');
         }
         foreach ([$backend.'/.env.local', $secrets.'/.env'] as $path) {
             if (is_link($path) || (file_exists($path) && !is_file($path))) {
-                throw new \RuntimeException('Fichier de configuration invalide : '.$path);
+                throw new \RuntimeException('Invalid configuration file: '.$path);
             }
         }
         $backendFile = $backend.'/.env.local';
@@ -57,11 +57,11 @@ final class ProductionEnvironmentWriter
     {
         $temporary = tempnam(dirname($path), '.env-');
         if ($temporary === false) {
-            throw new \RuntimeException('Impossible de préparer '.$path);
+            throw new \RuntimeException('Unable to prepare '.$path);
         }
         try {
             if (!chmod($temporary, 0600) || file_put_contents($temporary, $contents) === false || !rename($temporary, $path)) {
-                throw new \RuntimeException('Impossible de publier '.$path);
+                throw new \RuntimeException('Unable to publish '.$path);
             }
         } finally {
             if (is_file($temporary)) {

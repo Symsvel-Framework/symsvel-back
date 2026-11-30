@@ -60,16 +60,16 @@ final class ProductionSetupConfig
         $directory = $workspace.'/.symsvel';
         $file = $directory.'/production.json';
         if (is_link($directory) || !is_dir($directory) || is_link($file) || (file_exists($file) && !is_file($file))) {
-            throw new \RuntimeException('Répertoire de configuration production invalide.');
+            throw new \RuntimeException('Invalid production configuration directory.');
         }
         $temporary = tempnam($directory, '.production-');
         if ($temporary === false) {
-            throw new \RuntimeException('Impossible de préparer la configuration de production.');
+            throw new \RuntimeException('Unable to prepare production configuration.');
         }
         try {
             $json = json_encode(['schema' => 1, 'repositories' => $normalized], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
             if (!chmod($temporary, 0600) || file_put_contents($temporary, $json) === false || !rename($temporary, $file)) {
-                throw new \RuntimeException('Enregistrement de la configuration de production impossible.');
+                throw new \RuntimeException('Unable to save production configuration.');
             }
         } finally {
             if (is_file($temporary)) {
@@ -84,14 +84,14 @@ final class ProductionSetupConfig
         $directory = $workspace.'/.symsvel';
         $file = $directory.'/production.json';
         if (is_link($directory) || is_link($file)) {
-            throw new \RuntimeException('Configuration production symbolique interdite.');
+            throw new \RuntimeException('Symlinked production configuration refused.');
         }
         if (!is_file($file)) {
             return null;
         }
         $data = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($data) || ($data['schema'] ?? null) !== 1 || !is_array($data['repositories'] ?? null)) {
-            throw new \RuntimeException('Configuration production invalide.');
+            throw new \RuntimeException('Invalid production configuration.');
         }
         return $data['repositories'];
     }
