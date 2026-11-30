@@ -5,28 +5,34 @@ declare(strict_types=1);
 namespace App\Setup;
 
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /** Trigger a project's already-configured GitHub Actions CD, never a framework CD. */
 final class ProductionCdDispatcher
 {
+    public function __construct(private readonly ?HttpClientInterface $client = null)
+    {
+    }
+
     /** @param array<string, string> $repositories
-     *  @return list<string>
+     *  @return array{messages: list<string>, accepted: int}
      */
     public function dispatch(array $repositories, string $token): array
     {
         $token = trim($token);
         if ($token === '') {
-            return ['CD non déclenchées : configurez et lancez les workflows de votre projet.'];
+            return ['messages' => ['CD not triggered: configure and run your project workflows.'], 'accepted' => 0];
         }
         $messages = [];
-        $client = HttpClient::create(['timeout' => 15]);
+        $accepted = 0;
+        $client = $this->client ?? HttpClient::create(['timeout' => 15]);
         foreach (['bo', 'app', 'front'] as $component) {
             $url = (string) ($repositories[$component] ?? '');
             if ($url === '') {
                 continue;
             }
             if (!preg_match('~^https://github\.com/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+)$~D', $url, $match)) {
-                $messages[] = strtoupper($component).' : URL de dépôt invalide, CD non déclenchée.';
+                $messages[] = strtoupper($component).': invalid repository URL, CD not triggered.';
                 continue;
             }
             try {
@@ -42,14 +48,18 @@ final class ProductionCdDispatcher
                     'json' => ['ref' => 'main'],
                 ]);
                 if ($response->getStatusCode() === 204) {
-                    $messages[] = strtoupper($component).' : CD demandée à GitHub (publication non encore confirmée).';
+                    ++$accepted;
+                    $messages[] = strtoupper($component).': CD requested from GitHub (publication not yet confirmed).';
                 } else {
-                    $messages[] = strtoupper($component).' : GitHub a refusé le déclenchement de la CD (HTTP '.$response->getStatusCode().').';
+                    $messages[] = strtoupper($component).': GitHub rejected CD dispatch (HTTP '.$response->getStatusCode().').';
                 }
             } catch (\Throwable) {
-                $messages[] = strtoupper($component).' : CD inaccessible. Vérifiez GitHub et le workflow deploy.yml.';
+                $messages[] = strtoupper($component).': CD unavailable. Check GitHub and the deploy.yml workflow.';
             }
         }
-        return $messages === [] ? ['Aucun dépôt d’interface configuré : CD non déclenchées.'] : $messages;
+        return [
+            'messages' => $messages === [] ? ['No interface repository configured: CD not triggered.'] : $messages,
+            'accepted' => $accepted,
+        ];
     }
 }
