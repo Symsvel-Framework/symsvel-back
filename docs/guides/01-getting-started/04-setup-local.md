@@ -31,3 +31,5 @@ symsvel setup
 En cas d'échec, consultez le message du wizard et le journal privé .symsvel/setup-error.log lorsqu'il est présent. Ne supprimez pas la base pour relancer une phase récupérable.
 
 [Étape suivante : découvrir le projet](05-premiers-pas.md).
+
+Les diagnostics techniques du Setup natif et de ses commandes sont en anglais (ADR 0012). En cas d'échec de commande, le journal privé `.symsvel/setup-error.log` reste la référence ; les informations sensibles sont masquées comme auparavant. Les formulaires et le parcours de reprise restent inchangés.

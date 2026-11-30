@@ -71,7 +71,7 @@ final class StandaloneSetup
                     // Tooling accepts RUNNING and resumes incomplete migrations.
                     // Never ask for database credentials again after phase 1 saved them.
                     if ($method === 'POST') {
-                        self::command($backend, ['symsvel:setup:database', '--no-interaction'], null, 'Reprise des migrations');
+                        self::command($backend, ['symsvel:setup:database', '--no-interaction'], null, 'Migration recovery');
                         self::redirect('/setup/admin');
                     }
                     $csrf = self::esc((string) $_SESSION['symsvel_setup_csrf']);
@@ -114,7 +114,7 @@ final class StandaloneSetup
             'secure' => $production, 'httponly' => true, 'samesite' => 'Strict',
         ]);
         if (!session_start()) {
-            throw new \RuntimeException('Session du Setup indisponible.');
+            throw new \RuntimeException('Setup session unavailable.');
         }
         if (!isset($_SESSION['symsvel_setup_csrf'])) {
             $_SESSION['symsvel_setup_csrf'] = bin2hex(random_bytes(32));
@@ -166,7 +166,7 @@ final class StandaloneSetup
         self::writeLocalEnvironment($backend, $databaseUrl, $domain, $origins, $name);
         $metadata->save($workspace, $name, $domain);
         // The established Tooling command owns database creation and migrations.
-        self::command($backend, ['symsvel:setup:database', '--no-interaction'], null, 'Préparation de la base');
+        self::command($backend, ['symsvel:setup:database', '--no-interaction'], null, 'Database preparation');
         self::redirect('/setup/admin');
     }
 
@@ -175,7 +175,7 @@ final class StandaloneSetup
     {
         $channelFile = $backend.'/.symsvel/project.json';
         if (is_link($channelFile) || is_link(dirname($channelFile))) {
-            throw new \RuntimeException('Canal projet symbolique interdit.');
+            throw new \RuntimeException('Symlinked project channel refused.');
         }
         if (is_file($channelFile)) {
             // Never replace a channel already established for this deployment.
@@ -185,7 +185,7 @@ final class StandaloneSetup
         $manifest = json_decode((string) file_get_contents($backend.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
         $core = $manifest['require']['symsvel-framework/core'] ?? null;
         if (!is_string($core) || trim($core) === '') {
-            throw new \RuntimeException('Provenance Core absente du Composer du projet.');
+            throw new \RuntimeException('Core provenance missing from project Composer manifest.');
         }
         // The project root manifest is the authority; APP_ENV=prod does not
         // imply stable packages when Choralys is a --dev crash-test.
@@ -197,7 +197,7 @@ final class StandaloneSetup
     {
         $path = $backend.'/.env.local';
         if (is_link($path) || (file_exists($path) && !is_file($path))) {
-            throw new \RuntimeException('Configuration locale invalide.');
+            throw new \RuntimeException('Invalid local configuration.');
         }
         $existing = is_file($path) ? (string) file_get_contents($path) : '';
         $lines = preg_split('/\r\n|\n|\r/', $existing) ?: [];
@@ -226,7 +226,7 @@ final class StandaloneSetup
         }
         $temp = tempnam($backend, '.env-setup-');
         if ($temp === false) {
-            throw new \RuntimeException('Impossible de préparer la configuration locale.');
+            throw new \RuntimeException('Unable to prepare local configuration.');
         }
         try {
             // Local developer and HTTP server can have distinct OS identities.
@@ -234,7 +234,7 @@ final class StandaloneSetup
             if (dirname($temp) !== $backend || !chmod($temp, 0600)
                 || file_put_contents($temp, implode("\n", $lines)."\n") === false
                 || !chmod($temp, 0644) || !rename($temp, $path)) {
-                throw new \RuntimeException('Impossible de publier la configuration locale.');
+                throw new \RuntimeException('Unable to publish local configuration.');
             }
         } finally {
             if (is_file($temp)) {
@@ -271,7 +271,7 @@ final class StandaloneSetup
             if ($action === 'doctrine') {
                 self::provision($backend);
             }
-            self::command($backend, ['symsvel:admins:bootstrap:verify', '--no-interaction'], null, 'Vérification administrateur');
+            self::command($backend, ['symsvel:admins:bootstrap:verify', '--no-interaction'], null, 'Administrator verification');
             $repositories = (new ProductionSetupConfig())->read($workspace) ?? [];
             $configured = array_filter($repositories, static fn (string $url): bool => $url !== '');
             $token = trim((string) ($_POST['github_token'] ?? ''));
@@ -305,7 +305,7 @@ final class StandaloneSetup
         if ($action === 'provision') {
             self::provision($backend);
         }
-        self::command($backend, ['symsvel:setup:complete', '--no-interaction'], null, 'Finalisation du Setup');
+        self::command($backend, ['symsvel:setup:complete', '--no-interaction'], null, 'Setup finalization');
         self::page('Installation terminée', '<p>SymSvel est installé. Vous pouvez ouvrir le Back-office.</p>');
     }
 
@@ -313,11 +313,11 @@ final class StandaloneSetup
     {
         $env = (string) file_get_contents($backend.'/.env.local');
         if (preg_match('/^DATABASE_URL=(.+)$/m', $env, $match) !== 1) {
-            throw new \RuntimeException('DATABASE_URL absent.');
+            throw new \RuntimeException('Missing DATABASE_URL.');
         }
         $url = json_decode($match[1], true, 512, JSON_THROW_ON_ERROR);
         if (!is_string($url)) {
-            throw new \RuntimeException('DATABASE_URL invalide.');
+            throw new \RuntimeException('Invalid DATABASE_URL.');
         }
         return $url;
     }
@@ -336,29 +336,29 @@ final class StandaloneSetup
             $language = 'fr';
         }
         self::command($backend, ['symsvel:languages:bootstrap:stdin', '--no-interaction'],
-            json_encode(['language' => $language], JSON_THROW_ON_ERROR), 'Initialisation langue');
+            json_encode(['language' => $language], JSON_THROW_ON_ERROR), 'Language initialization');
         self::command($backend, ['symsvel:admins:bootstrap:stdin', '--no-interaction'],
             json_encode(['email' => $email, 'password' => $password, 'language' => $language], JSON_THROW_ON_ERROR),
-            'Création administrateur');
+            'Administrator creation');
     }
 
     private static function command(string $backend, array $args, ?string $stdin, string $label): void
     {
         if (!class_exists(PhpCliExecutableResolver::class)) {
-            throw new \RuntimeException('Version de Tooling incompatible avec le Setup. Mettez à jour Tooling sur le canal du projet.');
+            throw new \RuntimeException('Tooling version incompatible with Setup. Update Tooling on the project channel.');
         }
         $php = PhpCliExecutableResolver::resolve();
         // Child commands can print more than a pipe buffer. A private temporary
         // output file avoids blocking FPM while we wait for their completion.
         $log = tempnam(sys_get_temp_dir(), 'symsvel-setup-command-');
         if ($log === false) {
-            throw new \RuntimeException($label.' : sortie de commande indisponible.');
+            throw new \RuntimeException($label.': command output unavailable.');
         }
         try {
             $process = proc_open(array_merge([$php, 'bin/console'], $args),
                 [0 => ['pipe', 'r'], 1 => ['file', $log, 'w'], 2 => ['redirect', 1]], $pipes, $backend);
             if (!is_resource($process)) {
-                throw new \RuntimeException($label.' : commande indisponible.');
+                throw new \RuntimeException($label.': command unavailable.');
             }
             if ($stdin !== null) {
                 fwrite($pipes[0], $stdin);
@@ -367,7 +367,7 @@ final class StandaloneSetup
             $exit = proc_close($process);
             if ($exit !== 0) {
                 self::recordCommandFailure($backend, $args, $exit, $log, $stdin);
-                throw new \RuntimeException($label.' échouée. Consultez le journal privé .symsvel/setup-error.log, puis reprenez le Setup.');
+                throw new \RuntimeException($label.' failed. Check the private .symsvel/setup-error.log, then resume Setup.');
             }
         } finally {
             @unlink($log);
