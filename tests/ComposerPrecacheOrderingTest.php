@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests;
 
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\Process\Process;
 
 final class ComposerPrecacheOrderingTest extends TestCase
 {
@@ -27,4 +29,65 @@ final class ComposerPrecacheOrderingTest extends TestCase
             'Local routes must be checked before Symfony cache compilation and bundle publication.',
         );
     }
+
+    public function testPrecacheRemovesStaleCompiledBundlesWithoutBootingSymfony(): void
+    {
+        $filesystem = new Filesystem();
+        $root = sys_get_temp_dir().'/symsvel-precache-'.bin2hex(random_bytes(8));
+        try {
+            $this->prepareIsolatedPrecache($root, $filesystem);
+            $stale = $root.'/var/cache/test/App_KernelTestContainer.bundles.php';
+            $filesystem->dumpFile($stale, '<?php throw new \RuntimeException("stale bundle cache must not be loaded");');
+            $filesystem->dumpFile($root.'/var/cache/prod/old-container.php', '<?php // old service container');
+            $filesystem->dumpFile($root.'/var/data.sqlite', 'retained database');
+            $filesystem->dumpFile($root.'/var/log/test.log', 'retained log');
+            $process = new Process([PHP_BINARY, $root.'/scripts/symsvel-module-precache.php'], $root, ['APP_ENV' => 'test', 'APP_DEBUG' => '0']);
+            $process->mustRun();
+            self::assertDirectoryDoesNotExist($root.'/var/cache');
+            self::assertFileDoesNotExist($stale);
+            self::assertSame('retained database', file_get_contents($root.'/var/data.sqlite'));
+            self::assertSame('retained log', file_get_contents($root.'/var/log/test.log'));
+            self::assertFileExists($root.'/.symsvel/bundles.php');
+            self::assertSame([], require $root.'/.symsvel/bundles.php');
+            // A fresh checkout or a second precache does not require a cache.
+            $process->mustRun();
+            self::assertDirectoryDoesNotExist($root.'/var/cache');
+        } finally {
+            $filesystem->remove($root);
+        }
+    }
+
+    public function testPrecacheRefusesRedirectedCacheWithoutDeletingExternalData(): void
+    {
+        $filesystem = new Filesystem();
+        $root = sys_get_temp_dir().'/symsvel-precache-'.bin2hex(random_bytes(8));
+        $outside = $root.'-outside';
+        try {
+            $this->prepareIsolatedPrecache($root, $filesystem);
+            $filesystem->dumpFile($outside.'/sentinel', 'do not delete');
+            if (!@symlink($outside, $root.'/var/cache')) {
+                self::markTestSkipped('Directory symlinks are unavailable.');
+            }
+            $process = new Process([PHP_BINARY, $root.'/scripts/symsvel-module-precache.php'], $root);
+            $process->run();
+            self::assertSame(1, $process->getExitCode());
+            self::assertStringContainsString('Unsafe Symfony cache directory', $process->getErrorOutput());
+            self::assertSame('do not delete', file_get_contents($outside.'/sentinel'));
+            self::assertTrue(is_link($root.'/var/cache'));
+        } finally {
+            $filesystem->remove([$root, $outside]);
+        }
+    }
+
+    private function prepareIsolatedPrecache(string $root, Filesystem $filesystem): void
+    {
+        $filesystem->mkdir([$root.'/scripts', $root.'/vendor/composer', $root.'/config/routes', $root.'/var']);
+        $source = dirname(__DIR__);
+        $filesystem->copy($source.'/scripts/symsvel-module-precache.php', $root.'/scripts/symsvel-module-precache.php');
+        $filesystem->dumpFile($root.'/vendor/autoload.php', '<?php require '.var_export($source.'/vendor/autoload.php', true).';');
+        // Real Tooling reads a minimal, isolated Composer inventory; no actual
+        // project package, database, cache or runtime directory is modified.
+        $filesystem->dumpFile($root.'/vendor/composer/installed.json', '{"packages":[]}');
+    }
+
 }

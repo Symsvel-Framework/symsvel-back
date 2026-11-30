@@ -25,6 +25,15 @@ try {
     }
     (new \SymSvel\Tooling\Module\ComposerModuleBundleMapWriter())->write($backend);
     (new \SymSvel\Tooling\Module\ComposerModuleInventoryWriter())->write($backend);
+    // Symfony 8.1 can load compiled bundle instances before cache:clear boots,
+    // especially with APP_DEBUG=0. Old classes may already have left vendor/.
+    // Back's kernel uses the generated var/cache directory for every environment.
+    // Discard it without booting Symfony; never touch persistent var data.
+    $cache = $backend.'/var/cache';
+    if (is_link($backend.'/var') || is_link($cache) || (file_exists($cache) && !is_dir($cache))) {
+        throw new \RuntimeException('Unsafe Symfony cache directory: '.$cache);
+    }
+    (new \Symfony\Component\Filesystem\Filesystem())->remove($cache);
     echo "SymSvel: Composer ownership refreshed before cache compilation.\n";
 } catch (\Throwable $exception) {
     fwrite(STDERR, 'SymSvel precache synchronization failed: '.$exception->getMessage()."\n");
