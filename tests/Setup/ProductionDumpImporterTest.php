@@ -13,7 +13,7 @@ final class ProductionDumpImporterTest extends TestCase
     {
         $importer = new ProductionDumpImporter();
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('Dump SQL absent, vide ou illisible.');
+        $this->expectExceptionMessage('Missing, empty or unreadable SQL dump.');
         $importer->import(sys_get_temp_dir(), 'postgresql://u:p@localhost:5432/db', '/no-such-symsvel-dump.sql');
     }
 
@@ -23,7 +23,7 @@ final class ProductionDumpImporterTest extends TestCase
         try {
             file_put_contents($file, 'SELECT 1;');
             $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('SGBD non pris en charge');
+            $this->expectExceptionMessage('Unsupported database engine for SQL import');
             (new ProductionDumpImporter())->import(sys_get_temp_dir(), 'sqlserver://example/db', $file);
         } finally {
             @unlink($file);

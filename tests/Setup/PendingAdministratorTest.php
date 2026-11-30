@@ -95,6 +95,7 @@ final class PendingAdministratorTest extends TestCase
                 'initial_role' => 'developer',
             ], JSON_THROW_ON_ERROR));
             $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('Invalid temporary administrator data.');
             (new PendingAdministrator())->read($root);
         } finally {
             @unlink($path);
@@ -112,6 +113,7 @@ final class PendingAdministratorTest extends TestCase
         symlink($root.'/target', $root.'/.symsvel/pending-admin.json');
         try {
             $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('Invalid temporary administrator storage.');
             (new PendingAdministrator())->stage($root, 'developer@example.test', 'Correct-horse-battery-123!');
         } finally {
             @unlink($root.'/.symsvel/pending-admin.json');

@@ -133,3 +133,5 @@ La jauge affiche au moins un segment dès la première saisie et réserve son ni
 ## Technical diagnostics (ADR 0012)
 
 Project metadata, production repository configuration and production environment publication report storage and filesystem failures in English. Existing form validation messages and Setup interface text are unchanged; they belong to the interface localization workstream. Private file formats, permissions, atomic publication, channel retention, secret handling and the existing Setup error redaction remain unchanged.
+
+Database connection and server-version failures, native SQL import failures and temporary administrator storage diagnostics are also in English. Field validation messages remain part of the Setup interface localization workstream. Connection validation, native SQL client arguments, manual recovery warnings, suppression of client stderr, password hashing and private storage safeguards are unchanged.

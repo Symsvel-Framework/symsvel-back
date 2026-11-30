@@ -38,14 +38,14 @@ final class DatabaseConnectionConfig
             $pdo = new \PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4', $host, (int) $port), $user, $password, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_TIMEOUT => 5]);
             $version = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
         } catch (\PDOException $exception) {
-            throw new \RuntimeException('Connexion MySQL/MariaDB impossible.', 0, $exception);
+            throw new \RuntimeException('Unable to connect to MySQL/MariaDB.', 0, $exception);
         }
         $isMaria = stripos($version, 'mariadb') !== false;
         if (($driver === 'mariadb') !== $isMaria) {
-            throw new \RuntimeException('Le serveur détecté ne correspond pas au SGBD sélectionné.');
+            throw new \RuntimeException('Detected server does not match the selected database engine.');
         }
         if (!preg_match_all('/(\d+\.\d+\.\d+)/', $version, $matches) || $matches[1] === []) {
-            throw new \RuntimeException('Version MySQL/MariaDB non reconnue.');
+            throw new \RuntimeException('Unrecognized MySQL/MariaDB version.');
         }
         // MariaDB may report the compatibility prefix 5.5.5-10.x.y-MariaDB.
         $detectedVersion = $isMaria ? end($matches[1]) : $matches[1][0];
@@ -67,7 +67,7 @@ final class DatabaseConnectionConfig
             $versionNumber = $pdo->query('SHOW server_version_num')->fetchColumn();
             $version = self::normalizeServerVersion((string) $versionNumber);
         } catch (\PDOException $exception) {
-            throw new \RuntimeException('Connexion PostgreSQL impossible. Vérifiez les paramètres et les droits de la base.', 0, $exception);
+            throw new \RuntimeException('Unable to connect to PostgreSQL. Check the connection settings and database permissions.', 0, $exception);
         }
 
         return $url.'?serverVersion='.rawurlencode($version);
@@ -76,7 +76,7 @@ final class DatabaseConnectionConfig
     public static function normalizeServerVersion(string $versionNumber): string
     {
         if (!preg_match('/^[0-9]{5,6}$/D', $versionNumber)) {
-            throw new \RuntimeException('Version PostgreSQL non reconnue.');
+            throw new \RuntimeException('Unrecognized PostgreSQL version.');
         }
         $number = (int) $versionNumber;
         $major = intdiv($number, 10000);

@@ -41,3 +41,5 @@ Une fois le Setup terminé, vérifiez /api/health, le BO, la connexion, le mail 
 [Déploiement des interfaces et mises à jour](03-livraison.md).
 
 Les diagnostics techniques de stockage et de publication de la configuration sont en anglais conformément à ADR 0012. Les validations des formulaires, les fichiers privés, leurs permissions et les mécanismes de reprise restent inchangés.
+
+Les diagnostics techniques de connexion, de détection du serveur, d'import SQL et de stockage temporaire administrateur sont également en anglais. L'import reste non réversible transactionnellement ; les avertissements de reprise manuelle et la confidentialité des erreurs SQL sont conservés.
