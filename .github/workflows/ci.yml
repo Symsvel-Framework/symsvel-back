@@ -93,6 +93,9 @@ jobs:
           composer require --dev 'symsvel-framework/tooling:dev-dev' --with-all-dependencies --no-scripts --no-interaction --no-progress
           php -r 'require "vendor/autoload.php"; if (!class_exists(\SymSvel\Tooling\Process\PhpCliExecutableResolver::class)) { exit(1); }'
           php vendor/bin/phpunit tests/Setup/StandaloneSetupPhpCliTest.php --display-skipped --fail-on-skipped
+      - name: Qualify real production migration delivery with Tooling dev
+        if: github.ref == 'refs/heads/dev'
+        run: bash tests/Fixtures/Deployment/qualify-production-migrations.sh
       # Exercise the current Core development contract only in the CI workspace.
       - name: Checkout Core dev for HTTP integration
         if: github.ref == 'refs/heads/dev'

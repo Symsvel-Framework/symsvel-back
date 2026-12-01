@@ -48,3 +48,7 @@ EN: the initial backend CD stub is inactive in the framework and activated in co
 FR : le stub CD prend aussi en charge la livraison d'un backend déjà initialisé, sans réinstaller les modules ni relancer le Setup. Voir [le contrat de livraison et de reprise](guides/05-deployment/03-livraison.md).
 
 EN: the stub also supports incremental delivery of an initialized backend, without module installation or Setup replay. See the [deployment and recovery contract](guides/05-deployment/03-livraison.md).
+
+FR : la qualification réelle du nouveau contrat Tooling en `dev` utilise Symfony/Doctrine sur un backend isolé SQLite et un module de fixture déclaré dans les métadonnées Composer. Elle vérifie une migration de version antérieure à la dernière version déjà exécutée, le refus sans confirmation de maintenance, les données existantes, le checkpoint privé, le reçu et la seconde livraison sans rejeu SQL. Le déploiement SSH reste couvert séparément par la fixture Git ; le CT réel reste obligatoire.
+
+EN: the dev Tooling integration qualifies actual Symfony/Doctrine production CLI delivery with an isolated SQLite backend and a fixture module in Composer metadata. It tests a pending version older than the last executed version, maintenance refusal, retained data, private backup, receipt and idempotent retry. SSH delivery has a separate local Git fixture; actual hosting CT is still mandatory.
