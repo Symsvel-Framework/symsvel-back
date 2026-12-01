@@ -3,8 +3,13 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 script="$root/.github/scripts/deploy-backend.sh"
 bash -n "$script"
-test -f "$root/.github/workflows/deploy.yml.stub"
-test ! -f "$root/.github/workflows/deploy.yml"
+# The framework publishes an inactive template; an installed project may activate it.
+if [[ "${GITHUB_REPOSITORY:-}" == "Symsvel-Framework/symsvel-back" || ! -f "$root/.symsvel/project.json" ]]; then
+    test -f "$root/.github/workflows/deploy.yml.stub"
+    test ! -f "$root/.github/workflows/deploy.yml"
+else
+    test -f "$root/.github/workflows/deploy.yml.stub" || test -f "$root/.github/workflows/deploy.yml"
+fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT

@@ -27,7 +27,7 @@ jobs:
           extensions: ctype, iconv, intl, pdo_sqlite, sodium
           coverage: none
           tools: composer:v2
-      - name: Verify inactive backend deployment template
+      - name: Verify backend deployment contract
         run: bash tests/Fixtures/Deployment/check-backend-deploy.sh
       - name: Lint native setup bootstrap
         run: |

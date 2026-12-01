@@ -56,3 +56,9 @@ EN: the dev Tooling integration qualifies actual Symfony/Doctrine production CLI
 FR : la fixture Git exerce aussi le refus du push sans Setup/hook, l'ordre enter/health/leave, la conservation de la maintenance et du SHA après échec HTTP, le blocage d'une révision ultérieure et la reprise exacte après avancement de main. Le hook de test est simulé ; le drainage réel et les identités Unix distinctes doivent être vérifiés au CT.
 
 EN: the Git fixture also tests automatic delivery refusal without Setup/hook, enter/health/leave ordering, retained maintenance and SHA after HTTP failure, refusal of a newer release and exact retry after main advances. The hook is simulated; real draining and distinct Unix accounts remain hosting CT requirements.
+
+### Vérification du déploiement dans un projet installé / Deployment verification in an installed project
+
+Le test de déploiement conserve l'obligation d'un workflow inactif dans le dépôt du framework. Dans un projet installé (marqueur `.symsvel/project.json`), le template `.stub` ou le workflow activé `deploy.yml` est accepté ; les tests du script de livraison restent exécutés dans les deux cas. Cette vérification ne configure pas les secrets ni la maintenance de production.
+
+The deployment test still requires an inactive workflow in the framework repository. In an installed project (`.symsvel/project.json` marker), either the `.stub` template or the activated `deploy.yml` workflow is accepted; deployment-script tests still run in both cases. This check does not configure production secrets or maintenance.
