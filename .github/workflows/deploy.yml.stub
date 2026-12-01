@@ -1,0 +1,55 @@
+name: Deploy SymSvel Backend (initial installation)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: symsvel-backend-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install locked backend on a fresh SSH target
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          DEPLOY_PATH: /var/www/example/backend
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Deploy from main only"; exit 1; }
+          : "${SSH_HOST:?Missing SSH_HOST}"
+          : "${SSH_USER:?Missing SSH_USER}"
+          : "${SSH_PORT:?Missing SSH_PORT}"
+          : "${SSH_PRIVATE_KEY:?Missing SSH_PRIVATE_KEY}"
+          : "${SSH_KNOWN_HOSTS:?Missing SSH_KNOWN_HOSTS}"
+          [[ "$SSH_PORT" =~ ^[0-9]{1,5}$ ]] && (( 10#$SSH_PORT >= 1 && 10#$SSH_PORT <= 65535 )) || { echo "Invalid SSH_PORT"; exit 1; }
+          [[ "$SSH_USER" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ && "$SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.:-]*$ ]] || { echo "Invalid SSH destination"; exit 1; }
+          [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9._/-]+$ && "$DEPLOY_PATH" != /var/www/example/backend ]] || { echo "Configure DEPLOY_PATH"; exit 1; }
+          [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]] || { echo "Invalid project revision"; exit 1; }
+
+          install -d -m 700 "$RUNNER_TEMP/symsvel-ssh"
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$RUNNER_TEMP/symsvel-ssh/id_ed25519"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/symsvel-ssh/known_hosts"
+          chmod 600 "$RUNNER_TEMP/symsvel-ssh/id_ed25519" "$RUNNER_TEMP/symsvel-ssh/known_hosts"
+          trap 'rm -f -- "$RUNNER_TEMP/symsvel-ssh/id_ed25519" "$RUNNER_TEMP/symsvel-ssh/known_hosts"' EXIT
+
+          ssh -T -i "$RUNNER_TEMP/symsvel-ssh/id_ed25519" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$RUNNER_TEMP/symsvel-ssh/known_hosts" -p "$SSH_PORT" \
+            -- "$SSH_USER@$SSH_HOST" \
+            "bash -s -- '$DEPLOY_PATH' '$GITHUB_REPOSITORY' '$GITHUB_SHA'" \
+            < .github/scripts/deploy-backend.sh

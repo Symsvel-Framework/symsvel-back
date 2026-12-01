@@ -145,3 +145,9 @@ EN: `.env.test` contains a public deterministic Symfony test-only fixture of at 
 FR : les tests du Back lisent le canal natif dans `.symsvel/project.json` ; le squelette sans canal conserve les contraintes stables de distribution. En `--dev`, Core et Tooling doivent être verrouillés sur `dev-dev`. La fraîcheur du lock et les références Git/dist restent contrôlées dans les deux cas. Le test du conteneur Mailer exige les cinq transports natifs sans interdire ceux apportés par les modules (par exemple Brevo). Le test de configuration native et le refus explicite d'un DSN absent restent inchangés.
 
 EN: Back tests read the native channel in `.symsvel/project.json`; the skeleton without a channel retains stable distribution constraints. In `--dev`, Core and Tooling must be locked to `dev-dev`. Lock freshness and Git/dist references remain checked in both cases. The Mailer container test requires all five native transports while allowing module-provided transports (for example Brevo). Native configuration and explicit missing-DSN rejection checks remain unchanged.
+
+### CD initiale du backend / Initial backend CD
+
+Le squelette fournit `.github/workflows/deploy.yml.stub` : adaptez le chemin de destination et les secrets SSH, renommez en `deploy.yml` dans le projet et déclenchez manuellement sur `main` pour installer un backend vierge avant `/prod_settings`. Le modèle refuse une production déjà installée. Voir [le guide de livraison](docs/guides/05-deployment/03-livraison.md).
+
+The inactive backend CD stub automates the first locked installation on an empty SSH target before production Setup. Configure the destination and SSH secrets, then activate it in the project only. Existing production installations follow the documented maintenance procedure.

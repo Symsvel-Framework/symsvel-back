@@ -51,3 +51,9 @@ Si la suppression physique du bootstrap échoue après finalisation, le diagnost
 FR : si GitHub refuse une demande, la page de reprise affiche le résultat par interface et le statut HTTP disponible, sans PAT ni corps de réponse GitHub. Les données restent conservées ; reprendre la finalisation sans réinitialiser la base après correction. Une demande déjà acceptée peut être relancée lors d'une reprise.
 
 EN: if GitHub rejects a dispatch, the retry page shows each interface result and the available HTTP status, without the PAT or GitHub response body. Existing data is preserved; retry finalization without database initialization after correction. An already accepted dispatch may be requested again on retry.
+
+### Alternative : CD initiale / Initial CD alternative
+
+FR : le workflow backend `deploy.yml.stub` activé remplace uniquement le clone et `composer install` ci-dessus. Il exige un répertoire backend précréé, vide, canonique, appartenant au compte SSH non root, sans état Setup existant dans le workspace. Il installe le commit exact de `main` déclenché, avec les dépendances dev nécessaires au Setup. Il ne configure ni la base ni les secrets ni les permissions du serveur. En cas d'échec, il conserve les fichiers pour diagnostic ; aucune suppression ni restauration automatique. Reprendre manuellement après inspection, sans effacer les données. Le Setup reste une étape séparée.
+
+EN: the activated backend stub replaces only the initial clone and locked Composer installation. It requires a pre-created empty canonical backend directory and a non-root SSH account, with no existing workspace setup state. It verifies the dispatched main commit and retains development dependencies for Setup. It does not configure the database, secrets or server permissions. A failure leaves files for diagnosis; inspect before manual recovery, never erase production data. Setup remains separate.
