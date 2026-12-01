@@ -13,18 +13,28 @@ if (!class_exists(\SymSvel\Tooling\Module\ComposerModuleInventoryWriter::class))
 }
 
 try {
-    $inventory = new \SymSvel\Tooling\Module\ComposerModuleSynchronizer();
-    $inventory->prepare($backend);
-    $modules = (new \SymSvel\Tooling\Module\ComposerModuleRegistry())->discover($backend);
-    (new \SymSvel\Tooling\Module\ModuleBundleResolver())->resolve($modules);
-    // A Composer "path" symlink does not apply its local Flex recipe. Repair
-    // explicit, module-owned route imports before cache:clear loads them.
-    // Older stable Tooling versions do not yet provide this synchronizer.
-    if (class_exists(\SymSvel\Tooling\Module\ComposerModuleRouteSynchronizer::class)) {
-        (new \SymSvel\Tooling\Module\ComposerModuleRouteSynchronizer())->sync($backend);
+    $mode = $argv[1] ?? '';
+    if (!in_array($mode, ['', '--production-metadata', '--cache-only'], true)) {
+        throw new \RuntimeException('Invalid precache operation.');
     }
-    (new \SymSvel\Tooling\Module\ComposerModuleBundleMapWriter())->write($backend);
-    (new \SymSvel\Tooling\Module\ComposerModuleInventoryWriter())->write($backend);
+    if ($mode !== '--cache-only') {
+        $inventory = new \SymSvel\Tooling\Module\ComposerModuleSynchronizer();
+        $inventory->prepare($backend);
+        $modules = (new \SymSvel\Tooling\Module\ComposerModuleRegistry())->discover($backend);
+        (new \SymSvel\Tooling\Module\ModuleBundleResolver())->resolve($modules);
+        // A Composer "path" symlink does not apply its local Flex recipe. Repair
+        // explicit, module-owned route imports before cache:clear loads them.
+        // Older stable Tooling versions do not yet provide this synchronizer.
+        if ($mode !== '--production-metadata' && class_exists(\SymSvel\Tooling\Module\ComposerModuleRouteSynchronizer::class)) {
+            (new \SymSvel\Tooling\Module\ComposerModuleRouteSynchronizer())->sync($backend);
+        }
+        (new \SymSvel\Tooling\Module\ComposerModuleBundleMapWriter())->write($backend);
+        (new \SymSvel\Tooling\Module\ComposerModuleInventoryWriter())->write($backend);
+    }
+    if ($mode === '--production-metadata') {
+        echo "SymSvel: production Composer metadata refreshed.\n";
+        exit(0);
+    }
     // Symfony 8.1 can load compiled bundle instances before cache:clear boots,
     // especially with APP_DEBUG=0. Old classes may already have left vendor/.
     // Back's kernel uses the generated var/cache directory for every environment.

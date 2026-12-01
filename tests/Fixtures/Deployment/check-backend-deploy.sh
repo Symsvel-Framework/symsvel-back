@@ -36,7 +36,7 @@ chmod +x "$tmp/bin/composer" "$tmp/bin/php"
 export PATH="$tmp/bin:$PATH"
 
 reject() {
-    if bash "$script" "$@"; then
+    if bash "$script" "$@" false "" https://api.example.com/api/health; then
         printf '%s\n' "Unexpected successful deployment: $*" >&2
         exit 1
     fi
@@ -53,9 +53,75 @@ test -z "$(find "$tmp/initialized/backend" -mindepth 1 -print -quit)"
 reject "$tmp/linked/backend" example/project "$revision"
 reject "$tmp/moved/backend" example/project 0000000000000000000000000000000000000000
 test ! -e "$tmp/moved/backend/composer-called"
-bash "$script" "$tmp/fresh/backend" example/project "$revision"
+bash "$script" "$tmp/fresh/backend" example/project "$revision" false "" https://api.example.com/api/health
 test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$revision"
 test -f "$tmp/fresh/backend/vendor/autoload_runtime.php"
 test -f "$tmp/fresh/backend/src/Setup/StandaloneSetup.php"
 reject "$tmp/fresh/backend" example/project "$revision"
 printf '%s\n' "Backend deployment fixture passed"
+
+# Test the production update path using a real local Git remote and stand-ins
+# for PHP/Composer. Full SQL behavior is covered in Tooling and Back integration.
+git -C "$tmp/source" config user.name Fixture
+git -C "$tmp/source" config user.email fixture@example.test
+mkdir -p "$tmp/source/.symsvel" "$tmp/source/scripts" "$tmp/source/bin" "$tmp/source/migrations"
+printf '{"schema":1,"entries":[]}\n' > "$tmp/source/.symsvel/translation-sources.json"
+printf '{}\n' > "$tmp/source/.symsvel/modules.json"
+printf '<?php\n' > "$tmp/source/scripts/symsvel-module-precache.php"
+printf '<?php\n' > "$tmp/source/bin/console"
+printf '<?php\n' > "$tmp/source/migrations/Version20261201000001.php"
+printf '{"packages":[],"packages-dev":[]}\n' > "$tmp/source/composer.lock"
+git -C "$tmp/source" add .
+git -C "$tmp/source" commit -qm assembled
+next="$(git -C "$tmp/source" rev-parse HEAD)"
+mkdir -p "$tmp/fresh/.symsvel"
+printf '{"schema":1,"status":"completed"}' > "$tmp/fresh/.symsvel/setup.json"
+printf 'keep private env' > "$tmp/fresh/backend/.env.local"
+rm "$tmp/fresh/backend/src/Setup/StandaloneSetup.php"
+rm "$tmp/fresh/backend/composer-called"
+# Stub only the application and Composer. Use real PHP for release preflight.
+real_php="$(command -v php)"
+# The previous fixture installed a php shim, so find PHP without its bin dir.
+real_php="$(PATH="${PATH#"$tmp/bin:"}" command -v php)"
+cat > "$tmp/bin/php" <<'PHP'
+#!/usr/bin/env bash
+set -eu
+if [[ "$1" == -r ]]; then
+    if [[ "$2" == *'PHP_VERSION_ID'* && "$2" != *'setup.json'* ]]; then
+        exit 0
+    fi
+    exec "$REAL_PHP" "$@"
+fi
+printf '%s\n' "$*" >> "$CALLS"
+PHP
+cat > "$tmp/bin/composer" <<'COMPOSER'
+#!/usr/bin/env bash
+set -eu
+[[ "$*" == "install --prefer-dist --no-interaction --no-progress --no-scripts" ]]
+printf '%s\n' "$*" >> "$CALLS"
+COMPOSER
+cat > "$tmp/bin/curl" <<'CURL'
+#!/usr/bin/env bash
+printf '%s\n' 'healthcheck' >> "$CALLS"
+CURL
+chmod +x "$tmp/bin/composer" "$tmp/bin/php" "$tmp/bin/curl"
+export REAL_PHP="$real_php" CALLS="$tmp/update-calls"
+reject "$tmp/fresh/backend" example/project "$next"
+test ! -e "$CALLS"
+bash "$script" "$tmp/fresh/backend" example/project "$next" true "" https://api.fixture.test/api/health
+test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$next"
+test "$(cat "$tmp/fresh/backend/.env.local")" = 'keep private env'
+test "$(cat "$tmp/fresh/.symsvel/setup.json")" = '{"schema":1,"status":"completed"}'
+test ! -e "$tmp/fresh/backend/src/Setup/StandaloneSetup.php"
+grep -Fx 'install --prefer-dist --no-interaction --no-progress --no-scripts' "$CALLS"
+grep -Fx 'bin/console symsvel:production:migrate --env=prod --no-interaction --maintenance-confirmed' "$CALLS"
+grep -Fx 'healthcheck' "$CALLS"
+# An immutable migration cannot be rewritten in production.
+printf '<?php // changed\n' > "$tmp/source/migrations/Version20261201000001.php"
+git -C "$tmp/source" commit -qam 'unsafe migration modification'
+unsafe="$(git -C "$tmp/source" rev-parse HEAD)"
+if bash "$script" "$tmp/fresh/backend" example/project "$unsafe" true "" https://api.fixture.test/api/health; then
+    exit 1
+fi
+test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$next"
+printf '%s\n' "Backend incremental deployment fixture passed"

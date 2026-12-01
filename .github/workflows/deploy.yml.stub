@@ -1,7 +1,13 @@
-name: Deploy SymSvel Backend (initial installation)
+name: Deploy SymSvel Backend
 
 on:
   workflow_dispatch:
+    inputs:
+      maintenance_confirmed:
+        description: Production writes stopped (required for updates)
+        type: boolean
+        default: false
+        required: true
 
 permissions:
   contents: read
@@ -20,7 +26,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install locked backend on a fresh SSH target
+      - name: Deliver locked backend over SSH
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
@@ -28,6 +34,9 @@ jobs:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
           DEPLOY_PATH: /var/www/example/backend
+          RUNTIME_USER: '' # Empty uses SSH_USER; otherwise preauthorize non-root PHP commands.
+          HEALTH_URL: https://api.example.com/api/health
+          MAINTENANCE_CONFIRMED: ${{ inputs.maintenance_confirmed }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Deploy from main only"; exit 1; }
@@ -41,6 +50,10 @@ jobs:
           [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9._/-]+$ && "$DEPLOY_PATH" != /var/www/example/backend ]] || { echo "Configure DEPLOY_PATH"; exit 1; }
           [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]] || { echo "Invalid project revision"; exit 1; }
 
+          [[ "$RUNTIME_USER" == "" || "$RUNTIME_USER" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || { echo "Invalid runtime user"; exit 1; }
+          [[ "$HEALTH_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/api/health$ ]] || { echo "Invalid HEALTH_URL"; exit 1; }
+          [[ "$MAINTENANCE_CONFIRMED" == true || "$MAINTENANCE_CONFIRMED" == false ]] || exit 1
+
           install -d -m 700 "$RUNNER_TEMP/symsvel-ssh"
           printf '%s\n' "$SSH_PRIVATE_KEY" > "$RUNNER_TEMP/symsvel-ssh/id_ed25519"
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "$RUNNER_TEMP/symsvel-ssh/known_hosts"
@@ -51,5 +64,5 @@ jobs:
             -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$RUNNER_TEMP/symsvel-ssh/known_hosts" -p "$SSH_PORT" \
             -- "$SSH_USER@$SSH_HOST" \
-            "bash -s -- '$DEPLOY_PATH' '$GITHUB_REPOSITORY' '$GITHUB_SHA'" \
+            "bash -s -- '$DEPLOY_PATH' '$GITHUB_REPOSITORY' '$GITHUB_SHA' '$MAINTENANCE_CONFIRMED' '$RUNTIME_USER' '$HEALTH_URL'" \
             < .github/scripts/deploy-backend.sh
