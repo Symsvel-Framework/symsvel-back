@@ -25,7 +25,11 @@ final class DeferredMailerTransportsTest extends KernelTestCase
             self::bootKernel();
             $transports = self::getContainer()->get('mailer.transports');
             self::assertInstanceOf(TransportInterface::class, $transports);
-            self::assertSame('[smtp,mailpit,mailhog,smtp4dev,mailtrap]', (string) $transports);
+            // Modules may register additional named transports in the real container.
+            $names = explode(',', trim((string) $transports, '[]'));
+            foreach (['smtp', 'mailpit', 'mailhog', 'smtp4dev', 'mailtrap'] as $name) {
+                self::assertContains($name, $names);
+            }
             $this->expectException(TransportException::class);
             $this->expectExceptionMessage('MAILTRAP_DSN is not configured.');
             $transports->send($this->message('mailtrap'));

@@ -139,3 +139,9 @@ SymSvel vous est utile et vous souhaitez me remercier ? **Offrez-moi une bière 
 FR : `.env.test` contient une valeur publique déterministe réservée aux tests Symfony, d'au moins 32 caractères, compatible avec les contrôles cryptographiques des modules OAuth. Ne jamais utiliser cette valeur hors de `APP_ENV=test`. Le Setup continue de générer le secret propre au projet ; aucun secret Meta ou Google n'est nécessaire pour l'inventaire des commandes Symfony.
 
 EN: `.env.test` contains a public deterministic Symfony test-only fixture of at least 32 characters, compatible with OAuth module cryptographic checks. Never reuse it outside `APP_ENV=test`. Setup still generates the project's own secret; Symfony command discovery does not require Meta or Google credentials.
+
+## Project-aware QA / QA adaptée au projet
+
+FR : les tests du Back lisent le canal natif dans `.symsvel/project.json` ; le squelette sans canal conserve les contraintes stables de distribution. En `--dev`, Core et Tooling doivent être verrouillés sur `dev-dev`. La fraîcheur du lock et les références Git/dist restent contrôlées dans les deux cas. Le test du conteneur Mailer exige les cinq transports natifs sans interdire ceux apportés par les modules (par exemple Brevo). Le test de configuration native et le refus explicite d'un DSN absent restent inchangés.
+
+EN: Back tests read the native channel in `.symsvel/project.json`; the skeleton without a channel retains stable distribution constraints. In `--dev`, Core and Tooling must be locked to `dev-dev`. Lock freshness and Git/dist references remain checked in both cases. The Mailer container test requires all five native transports while allowing module-provided transports (for example Brevo). Native configuration and explicit missing-DSN rejection checks remain unchanged.
