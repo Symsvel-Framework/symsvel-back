@@ -80,7 +80,6 @@ printf 'keep private env' > "$tmp/fresh/backend/.env.local"
 rm "$tmp/fresh/backend/src/Setup/StandaloneSetup.php"
 rm "$tmp/fresh/backend/composer-called"
 # Stub only the application and Composer. Use real PHP for release preflight.
-real_php="$(command -v php)"
 # The previous fixture installed a php shim, so find PHP without its bin dir.
 real_php="$(PATH="${PATH#"$tmp/bin:"}" command -v php)"
 cat > "$tmp/bin/php" <<'PHP'
@@ -103,6 +102,7 @@ COMPOSER
 cat > "$tmp/bin/curl" <<'CURL'
 #!/usr/bin/env bash
 printf '%s\n' 'healthcheck' >> "$CALLS"
+printf '200'
 CURL
 chmod +x "$tmp/bin/composer" "$tmp/bin/php" "$tmp/bin/curl"
 export REAL_PHP="$real_php" CALLS="$tmp/update-calls"

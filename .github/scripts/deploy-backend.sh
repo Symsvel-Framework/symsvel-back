@@ -51,7 +51,7 @@ command -v curl >/dev/null || fail "curl is required for updates"
 exec 9>.git/symsvel-deploy.lock
 flock -n 9 || fail "Another backend deployment is running"
 [[ "$(git symbolic-ref --short HEAD)" == main ]] || fail "Production checkout must be on main"
-remote="$(git remote get-url origin)"
+remote="$(git config --local --get remote.origin.url)"
 [[ "$remote" == "git@github.com:$repository.git" || "$remote" == "https://github.com/$repository.git" || "$remote" == "ssh://git@github.com/$repository.git" ]] || fail "Unexpected production remote"
 
 php_bin="$(command -v php)"
@@ -130,5 +130,6 @@ if [[ -f src/Setup/StandaloneSetup.php ]]; then
     rm -- src/Setup/StandaloneSetup.php
 fi
 # Keep maintenance enabled on failure. The operator owns the web-server policy.
-curl --fail --silent --show-error --max-time 30 --retry 2 --output /dev/null "$health_url"
+status="$(curl --fail --silent --show-error --max-time 30 --retry 2 --output /dev/null --write-out '%{http_code}' "$health_url")"
+[[ "$status" == 200 ]] || fail "Health endpoint did not return HTTP 200"
 printf '%s\n' "Backend revision $revision delivered and health endpoint reachable. Check the application, then release maintenance."
