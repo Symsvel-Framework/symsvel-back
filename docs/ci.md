@@ -62,3 +62,7 @@ EN: the Git fixture also tests automatic delivery refusal without Setup/hook, en
 Le test de déploiement conserve l'obligation d'un workflow inactif dans le dépôt du framework. Dans un projet installé (marqueur `.symsvel/project.json`), le template `.stub` ou le workflow activé `deploy.yml` est accepté ; les tests du script de livraison restent exécutés dans les deux cas. Cette vérification ne configure pas les secrets ni la maintenance de production.
 
 The deployment test still requires an inactive workflow in the framework repository. In an installed project (`.symsvel/project.json` marker), either the `.stub` template or the activated `deploy.yml` workflow is accepted; deployment-script tests still run in both cases. This check does not configure production secrets or maintenance.
+
+FR : le hook automatique doit bloquer aussi la sonde HTTP pendant la mutation ; la fixture vérifie le passage `enter`, `probe`, contrôle HTTP, puis `leave` et le maintien de la fermeture des routes applicatives après échec.
+
+EN: the automatic maintenance hook must block the HTTP probe during mutation; the fixture checks `enter`, `probe`, HTTP verification, then `leave`, and retention of the application gate after failure.

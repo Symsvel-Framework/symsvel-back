@@ -154,6 +154,10 @@ if [[ -f src/Setup/StandaloneSetup.php ]]; then
     rm -- src/Setup/StandaloneSetup.php
 fi
 # Keep maintenance enabled on failure. The server hook owns the web-server policy.
+# Only expose the real health endpoint after vendor, migrations and cache are ready.
+if [[ -n "$maintenance_hook" ]]; then
+    "$maintenance_hook" probe "$target" "$revision" || fail "Unable to enable the isolated health probe"
+fi
 status="$(curl --fail --silent --show-error --max-time 30 --retry 2 --output /dev/null --write-out '%{http_code}' "$health_url")"
 [[ "$status" == 200 ]] || fail "Health endpoint did not return HTTP 200"
 if [[ -n "$maintenance_hook" ]]; then

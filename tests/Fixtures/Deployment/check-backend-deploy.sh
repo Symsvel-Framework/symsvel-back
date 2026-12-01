@@ -130,8 +130,13 @@ set -eu
 printf '%s\n' "maintenance:$1" >> "$CALLS"
 if [[ "$1" == enter ]]; then
     touch "$CALLS.maintenance"
+    rm -f "$CALLS.probe"
+elif [[ "$1" == probe ]]; then
+    test -f "$CALLS.maintenance"
+    touch "$CALLS.probe"
 elif [[ "$1" == leave ]]; then
-    rm "$CALLS.maintenance"
+    test -f "$CALLS.probe"
+    rm "$CALLS.maintenance" "$CALLS.probe"
 else
     exit 1
 fi
@@ -153,8 +158,10 @@ if HEALTH_STATUS=503 bash "$script" "$tmp/fresh/backend" example/project "$secon
     exit 1
 fi
 test "$(head -n 1 "$CALLS")" = maintenance:enter
+test "$(tail -n 2 "$CALLS" | head -n 1)" = maintenance:probe
 test "$(tail -n 1 "$CALLS")" = healthcheck
 test -f "$CALLS.maintenance"
+test -f "$CALLS.probe"
 test "$(cat "$tmp/fresh/backend/.git/symsvel-deploy.pending")" = "$second"
 printf 'third release\n' > "$tmp/source/release.txt"
 git -C "$tmp/source" commit -qam 'third release'
@@ -166,6 +173,7 @@ test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$second"
 bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health "$tmp/maintenance"
 test "$(tail -n 1 "$CALLS")" = maintenance:leave
 test ! -e "$CALLS.maintenance"
+test ! -e "$CALLS.probe"
 test ! -e "$tmp/fresh/backend/.git/symsvel-deploy.pending"
 bash "$script" "$tmp/fresh/backend" example/project "$third" auto "" https://api.fixture.test/api/health "$tmp/maintenance"
 next="$third"
