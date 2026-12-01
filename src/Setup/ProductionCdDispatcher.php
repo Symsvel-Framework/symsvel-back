@@ -14,6 +14,23 @@ final class ProductionCdDispatcher
     {
     }
 
+    /**
+     * Finalization requires every configured interface to be accepted.
+     * Diagnostics contain only fixed messages, component names and HTTP status codes.
+     *
+     * @param array<string, string> $repositories
+     * @return list<string>
+     */
+    public function dispatchRequired(array $repositories, string $token): array
+    {
+        $configured = array_filter($repositories, static fn (string $url): bool => $url !== '');
+        $result = $this->dispatch($repositories, $token);
+        if ($result['accepted'] !== count($configured)) {
+            throw new \RuntimeException('GitHub CD dispatch failed. Setup remains open for retry. '.implode(' ', $result['messages']));
+        }
+        return $result['messages'];
+    }
+
     /** @param array<string, string> $repositories
      *  @return array{messages: list<string>, accepted: int}
      */

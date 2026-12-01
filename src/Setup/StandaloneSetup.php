@@ -278,13 +278,7 @@ final class StandaloneSetup
             if ($configured !== [] && $token === '') {
                 throw new \RuntimeException('Jeton GitHub Actions:write requis pour déclencher les CD des interfaces.');
             }
-            $dispatch = (new ProductionCdDispatcher())->dispatch($repositories, $token);
-            $messages = $dispatch['messages'];
-            // A rejected dispatch is retryable, without recreating the database.
-            // GitHub's 204 only confirms queuing, not a successful publication.
-            if ($configured !== [] && $dispatch['accepted'] !== count($configured)) {
-                throw new \RuntimeException('GitHub CD dispatch failed. Setup remains open for retry.');
-            }
+            $messages = (new ProductionCdDispatcher())->dispatchRequired($repositories, $token);
             (new SetupState())->transition($workspace, SetupState::DATABASE_READY, SetupState::COMPLETED);
             @unlink($workspace.'/.symsvel/setup-error.log');
             // Remove the native setup code only from this deployed production checkout.

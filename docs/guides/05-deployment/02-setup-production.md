@@ -47,3 +47,7 @@ Les diagnostics techniques de connexion, de détection du serveur, d'import SQL 
 Les diagnostics de déclenchement CD sont en anglais. Le Setup ne se ferme que si tous les dépôts configurés ont reçu une réponse HTTP 204 de GitHub ; cette décision est indépendante du texte des messages. Un refus laisse la finalisation disponible pour une reprise sans réinitialisation de la base.
 
 Si la suppression physique du bootstrap échoue après finalisation, le diagnostic technique en anglais rappelle que `setup.json` verrouille déjà l'accès. Vérifiez les permissions sans réinitialiser le Setup.
+
+FR : si GitHub refuse une demande, la page de reprise affiche le résultat par interface et le statut HTTP disponible, sans PAT ni corps de réponse GitHub. Les données restent conservées ; reprendre la finalisation sans réinitialiser la base après correction. Une demande déjà acceptée peut être relancée lors d'une reprise.
+
+EN: if GitHub rejects a dispatch, the retry page shows each interface result and the available HTTP status, without the PAT or GitHub response body. Existing data is preserved; retry finalization without database initialization after correction. An already accepted dispatch may be requested again on retry.

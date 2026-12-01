@@ -46,6 +46,41 @@ final class ProductionCdDispatcherTest extends TestCase
         self::assertSame(1, $client->getRequestsCount());
     }
 
+    public function testRequiredDispatchPreservesSafePerInterfaceDiagnosticsOnFailure(): void
+    {
+        $client = new MockHttpClient([
+            new MockResponse('private response body', ['http_code' => 401]),
+            new MockResponse('', ['http_code' => 404]),
+            new MockResponse('', ['http_code' => 204]),
+        ]);
+        try {
+            (new ProductionCdDispatcher($client))->dispatchRequired([
+                'bo' => 'https://github.com/example/bo',
+                'app' => 'https://github.com/example/app',
+                'front' => 'https://github.com/example/front',
+            ], 'private-pat');
+            self::fail('A rejected dispatch must not complete Setup.');
+        } catch (\RuntimeException $exception) {
+            $message = $exception->getMessage();
+            self::assertStringContainsString('Setup remains open for retry.', $message);
+            self::assertStringContainsString('BO: GitHub rejected CD dispatch (HTTP 401).', $message);
+            self::assertStringContainsString('APP: GitHub rejected CD dispatch (HTTP 404).', $message);
+            self::assertStringContainsString('FRONT: CD requested from GitHub', $message);
+            self::assertStringNotContainsString('private response body', $message);
+            self::assertStringNotContainsString('private-pat', $message);
+            self::assertDoesNotMatchRegularExpression('~(://|password|token|secret|postgresql://|mysql://)~i', $message);
+        }
+    }
+
+    public function testRequiredDispatchReturnsMessagesWhenAllConfiguredAreAccepted(): void
+    {
+        $dispatcher = new ProductionCdDispatcher(new MockHttpClient(new MockResponse('', ['http_code' => 204])));
+        self::assertSame(['BO: CD requested from GitHub (publication not yet confirmed).'], $dispatcher->dispatchRequired([
+            'bo' => 'https://github.com/example/bo',
+        ], 'test-token'));
+        self::assertSame(['CD not triggered: configure and run your project workflows.'], $dispatcher->dispatchRequired([], ''));
+    }
+
     public function testInvalidUrlAndMissingTokenNeverDispatch(): void
     {
         $client = new MockHttpClient();
