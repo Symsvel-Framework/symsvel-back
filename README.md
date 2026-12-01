@@ -133,3 +133,9 @@ Ce dépôt est distribué sous [licence MIT](LICENSE). Le code peut être utilis
 SymSvel est un projet en cours de développement. Pour contribuer, proposer une amélioration ou échanger avec le mainteneur : **[xavier@xavier-tezza.fr](mailto:xavier@xavier-tezza.fr)**.
 
 SymSvel vous est utile et vous souhaitez me remercier ? **Offrez-moi une bière ! 🍺** (lien PayPal à compléter avant l'ouverture publique).
+
+## Test environment secret / Secret de l'environnement de test
+
+FR : `.env.test` contient une valeur publique déterministe réservée aux tests Symfony, d'au moins 32 caractères, compatible avec les contrôles cryptographiques des modules OAuth. Ne jamais utiliser cette valeur hors de `APP_ENV=test`. Le Setup continue de générer le secret propre au projet ; aucun secret Meta ou Google n'est nécessaire pour l'inventaire des commandes Symfony.
+
+EN: `.env.test` contains a public deterministic Symfony test-only fixture of at least 32 characters, compatible with OAuth module cryptographic checks. Never reuse it outside `APP_ENV=test`. Setup still generates the project's own secret; Symfony command discovery does not require Meta or Google credentials.
