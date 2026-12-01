@@ -157,3 +157,7 @@ The inactive backend CD stub automates the first locked installation on an empty
 FR : le stub CD prend aussi en charge la livraison d'un backend déjà initialisé, sans réinstaller les modules ni relancer le Setup. Voir [le contrat de livraison et de reprise](docs/guides/05-deployment/03-livraison.md).
 
 EN: the stub also supports incremental delivery of an initialized backend, without module installation or Setup replay. See the [deployment and recovery contract](docs/guides/05-deployment/03-livraison.md).
+
+FR : après Setup, les livraisons au push sur main sont opt-in et exigent un hook de maintenance serveur qualifié. La livraison manuelle reste disponible. Voir le [guide](docs/guides/05-deployment/03-livraison.md).
+
+EN: after Setup, main push delivery is opt-in and requires a qualified server maintenance hook. Manual delivery remains available. See the [guide](docs/guides/05-deployment/03-livraison.md).

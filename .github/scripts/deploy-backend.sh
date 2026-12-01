@@ -4,17 +4,18 @@ set -euo pipefail
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
-[[ $# == 6 ]] || fail "Usage: deploy-backend.sh TARGET OWNER/REPO SHA MAINTENANCE RUNTIME_USER HEALTH_URL"
+[[ $# == 6 || $# == 7 ]] || fail "Usage: deploy-backend.sh TARGET OWNER/REPO SHA MAINTENANCE RUNTIME_USER HEALTH_URL [MAINTENANCE_HOOK]"
 target=$1
 repository=$2
 revision=$3
 maintenance=$4
 runtime_user=$5
 health_url=$6
+maintenance_hook=${7:-}
 [[ "$target" =~ ^/[A-Za-z0-9._/-]+$ && "$target" != /var/www/example/backend ]] || fail "Invalid deployment target"
 [[ "$repository" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail "Invalid repository"
 [[ "$revision" =~ ^[a-f0-9]{40}$ ]] || fail "Invalid commit"
-[[ "$maintenance" == true || "$maintenance" == false ]] || fail "Invalid maintenance confirmation"
+[[ "$maintenance" == true || "$maintenance" == false || "$maintenance" == auto ]] || fail "Invalid maintenance confirmation"
 [[ -z "$runtime_user" || "$runtime_user" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || fail "Invalid runtime user"
 [[ "$health_url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/api/health$ ]] || fail "Invalid health URL"
 [[ $(id -u) != 0 ]] || fail "Use a dedicated non-root deployment account"
@@ -30,6 +31,7 @@ php -r 'exit(PHP_VERSION_ID >= 80400 ? 0 : 1);' || fail "PHP 8.4 or newer is req
 export GIT_TERMINAL_PROMPT=0 COMPOSER_NO_INTERACTION=1
 git_ssh=(git -c core.sshCommand='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes')
 if [[ ! -e ../.symsvel/setup.json ]]; then
+    [[ "$maintenance" != auto ]] || fail "Complete manual installation and Setup before automatic delivery"
     [[ -z "$(find . -mindepth 1 -maxdepth 1 -print -quit)" ]] || fail "Backend directory is not empty; refusing initial installation"
     "${git_ssh[@]}" clone --branch main --single-branch "git@github.com:$repository.git" .
     [[ "$(git rev-parse HEAD)" == "$revision" ]] || fail "main changed after dispatch; no dependencies installed"
@@ -41,7 +43,14 @@ if [[ ! -e ../.symsvel/setup.json ]]; then
     exit 0
 fi
 
-[[ "$maintenance" == true ]] || fail "Stop production writes and confirm maintenance before updating"
+[[ "$maintenance" == true || "$maintenance" == auto ]] || fail "Stop production writes and confirm maintenance before updating"
+if [[ "$maintenance" == auto ]]; then
+    [[ -n "$maintenance_hook" ]] || fail "Configure a server maintenance hook before automatic delivery"
+fi
+if [[ -n "$maintenance_hook" ]]; then
+    [[ "$maintenance_hook" =~ ^/[A-Za-z0-9._/-]+$ && -f "$maintenance_hook" && -x "$maintenance_hook" && ! -L "$maintenance_hook" ]] || fail "Invalid server maintenance hook"
+    [[ "$(realpath -- "$maintenance_hook")" == "$maintenance_hook" && "$maintenance_hook" != "$(dirname "$target")/"* ]] || fail "Maintenance hook must be canonical and outside the project workspace"
+fi
 [[ "$health_url" != https://api.example.com/api/health ]] || fail "Configure HEALTH_URL for the project"
 [[ -d .git && ! -L .git && ! -L .env.local && -f .env.local && ! -L .symsvel ]] || fail "Existing production checkout or environment is unsafe"
 command -v flock >/dev/null || fail "flock is required for updates"
@@ -66,8 +75,17 @@ for journal in migration-recovery.json module-removal-recovery.json; do
 done
 
 previous="$(git rev-parse HEAD)"
+pending=.git/symsvel-deploy.pending
+[[ ! -L "$pending" && ( ! -e "$pending" || -f "$pending" ) ]] || fail "Unsafe pending deployment state"
+if [[ -f "$pending" ]]; then
+    [[ "$(cat -- "$pending")" == "$revision" ]] || fail "Resume the interrupted backend revision before delivering a newer one"
+fi
 "${git_ssh[@]}" fetch --no-tags origin main
-[[ "$(git rev-parse FETCH_HEAD)" == "$revision" ]] || fail "main changed after dispatch"
+if [[ -f "$pending" ]]; then
+    git merge-base --is-ancestor "$revision" FETCH_HEAD || fail "Interrupted revision is no longer on main"
+else
+    [[ "$(git rev-parse FETCH_HEAD)" == "$revision" ]] || fail "main changed after dispatch"
+fi
 git merge-base --is-ancestor "$previous" "$revision" || fail "Non-fast-forward delivery refused"
 # A pending SQL delivery can only resume the exact checked-out release.
 if [[ -e ../.symsvel/production-migrations.json || -L ../.symsvel/production-migrations.json ]]; then
@@ -105,6 +123,12 @@ while IFS= read -r -d '' entry; do
         *) fail "Unexpected tracked production modification: $entry" ;;
     esac
 done < <(git status --porcelain=v1 -z --untracked-files=no)
+# Record the exact release before any local mutation. A failed operation must
+# not silently advance to another revision, even if SQL has not started yet.
+(umask 077; printf '%s\n' "$revision" > "$pending")
+if [[ -n "$maintenance_hook" ]]; then
+    "$maintenance_hook" enter "$target" "$revision" || fail "Unable to establish production maintenance"
+fi
 for path in src/Setup/StandaloneSetup.php .symsvel/modules.json; do
     if ! git diff --quiet -- "$path"; then
         [[ ! -L "$path" ]] || fail "Unsafe generated path"
@@ -129,7 +153,13 @@ php scripts/symsvel-module-precache.php --production-metadata
 if [[ -f src/Setup/StandaloneSetup.php ]]; then
     rm -- src/Setup/StandaloneSetup.php
 fi
-# Keep maintenance enabled on failure. The operator owns the web-server policy.
+# Keep maintenance enabled on failure. The server hook owns the web-server policy.
 status="$(curl --fail --silent --show-error --max-time 30 --retry 2 --output /dev/null --write-out '%{http_code}' "$health_url")"
 [[ "$status" == 200 ]] || fail "Health endpoint did not return HTTP 200"
-printf '%s\n' "Backend revision $revision delivered and health endpoint reachable. Check the application, then release maintenance."
+if [[ -n "$maintenance_hook" ]]; then
+    "$maintenance_hook" leave "$target" "$revision" || fail "Unable to release production maintenance"
+    printf '%s\n' "Backend revision $revision delivered; maintenance released."
+else
+    printf '%s\n' "Backend revision $revision delivered and health endpoint reachable. Check the application, then release maintenance."
+fi
+rm -- "$pending"

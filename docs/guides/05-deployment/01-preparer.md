@@ -43,3 +43,7 @@ EN: the skeleton ships an inactive backend deployment stub and SSH installation 
 FR : le stub CD prend aussi en charge la livraison d'un backend déjà initialisé, sans réinstaller les modules ni relancer le Setup. Voir [le contrat de livraison et de reprise](03-livraison.md).
 
 EN: the stub also supports incremental delivery of an initialized backend, without module installation or Setup replay. See the [deployment and recovery contract](03-livraison.md).
+
+FR : après Setup, activer explicitement les livraisons au push uniquement avec un hook de maintenance serveur qualifié ; voir [le contrat de livraison](03-livraison.md).
+
+EN: after Setup, explicitly enable push delivery only with a qualified server maintenance hook; see the [delivery contract](03-livraison.md).

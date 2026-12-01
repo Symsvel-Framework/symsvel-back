@@ -1,6 +1,8 @@
 name: Deploy SymSvel Backend
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       maintenance_confirmed:
@@ -18,6 +20,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: ${{ github.event_name == 'workflow_dispatch' || vars.SYMSVEL_BACKEND_AUTO_DEPLOY == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -36,7 +39,9 @@ jobs:
           DEPLOY_PATH: /var/www/example/backend
           RUNTIME_USER: '' # Empty uses SSH_USER; otherwise preauthorize non-root PHP commands.
           HEALTH_URL: https://api.example.com/api/health
-          MAINTENANCE_CONFIRMED: ${{ inputs.maintenance_confirmed }}
+          MAINTENANCE_CONFIRMED: ${{ inputs.maintenance_confirmed || false }}
+          DEPLOY_EVENT: ${{ github.event_name }}
+          MAINTENANCE_HOOK: ${{ vars.SYMSVEL_BACKEND_MAINTENANCE_HOOK }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Deploy from main only"; exit 1; }
@@ -53,6 +58,11 @@ jobs:
           [[ "$RUNTIME_USER" == "" || "$RUNTIME_USER" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || { echo "Invalid runtime user"; exit 1; }
           [[ "$HEALTH_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/api/health$ ]] || { echo "Invalid HEALTH_URL"; exit 1; }
           [[ "$MAINTENANCE_CONFIRMED" == true || "$MAINTENANCE_CONFIRMED" == false ]] || exit 1
+          if [[ "$DEPLOY_EVENT" == push ]]; then
+            MAINTENANCE_CONFIRMED=auto
+            [[ -n "$MAINTENANCE_HOOK" ]] || { echo "Configure server maintenance hook"; exit 1; }
+          fi
+          [[ -z "$MAINTENANCE_HOOK" || "$MAINTENANCE_HOOK" =~ ^/[A-Za-z0-9._/-]+$ ]] || { echo "Invalid maintenance hook path"; exit 1; }
 
           install -d -m 700 "$RUNNER_TEMP/symsvel-ssh"
           printf '%s\n' "$SSH_PRIVATE_KEY" > "$RUNNER_TEMP/symsvel-ssh/id_ed25519"
@@ -64,5 +74,5 @@ jobs:
             -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$RUNNER_TEMP/symsvel-ssh/known_hosts" -p "$SSH_PORT" \
             -- "$SSH_USER@$SSH_HOST" \
-            "bash -s -- '$DEPLOY_PATH' '$GITHUB_REPOSITORY' '$GITHUB_SHA' '$MAINTENANCE_CONFIRMED' '$RUNTIME_USER' '$HEALTH_URL'" \
+            "bash -s -- '$DEPLOY_PATH' '$GITHUB_REPOSITORY' '$GITHUB_SHA' '$MAINTENANCE_CONFIRMED' '$RUNTIME_USER' '$HEALTH_URL' '$MAINTENANCE_HOOK'" \
             < .github/scripts/deploy-backend.sh

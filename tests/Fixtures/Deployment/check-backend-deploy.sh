@@ -102,7 +102,7 @@ COMPOSER
 cat > "$tmp/bin/curl" <<'CURL'
 #!/usr/bin/env bash
 printf '%s\n' 'healthcheck' >> "$CALLS"
-printf '200'
+printf '%s' "${HEALTH_STATUS:-200}"
 CURL
 chmod +x "$tmp/bin/composer" "$tmp/bin/php" "$tmp/bin/curl"
 export REAL_PHP="$real_php" CALLS="$tmp/update-calls"
@@ -116,6 +116,54 @@ test ! -e "$tmp/fresh/backend/src/Setup/StandaloneSetup.php"
 grep -Fx 'install --prefer-dist --no-interaction --no-progress --no-scripts' "$CALLS"
 grep -Fx 'bin/console symsvel:production:migrate --env=prod --no-interaction --maintenance-confirmed' "$CALLS"
 grep -Fx 'healthcheck' "$CALLS"
+# The automatic path requires an external maintenance hook and a completed
+# Setup. Hook entry must precede all changes; a failed health check retains the
+# exact pending revision and does not reopen the service.
+cat > "$tmp/maintenance" <<'HOOK'
+#!/usr/bin/env bash
+set -eu
+printf '%s\n' "maintenance:$1" >> "$CALLS"
+if [[ "$1" == enter ]]; then
+    touch "$CALLS.maintenance"
+elif [[ "$1" == leave ]]; then
+    rm "$CALLS.maintenance"
+else
+    exit 1
+fi
+HOOK
+chmod +x "$tmp/maintenance"
+if bash "$script" "$tmp/moved/backend" example/project "$next" auto "" https://api.fixture.test/api/health "$tmp/maintenance"; then
+    exit 1
+fi
+printf 'second release\n' > "$tmp/source/release.txt"
+git -C "$tmp/source" add release.txt
+git -C "$tmp/source" commit -qm 'second release'
+second="$(git -C "$tmp/source" rev-parse HEAD)"
+if bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health; then
+    exit 1
+fi
+test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$next"
+: > "$CALLS"
+if HEALTH_STATUS=503 bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health "$tmp/maintenance"; then
+    exit 1
+fi
+test "$(head -n 1 "$CALLS")" = maintenance:enter
+test "$(tail -n 1 "$CALLS")" = healthcheck
+test -f "$CALLS.maintenance"
+test "$(cat "$tmp/fresh/backend/.git/symsvel-deploy.pending")" = "$second"
+printf 'third release\n' > "$tmp/source/release.txt"
+git -C "$tmp/source" commit -qam 'third release'
+third="$(git -C "$tmp/source" rev-parse HEAD)"
+if bash "$script" "$tmp/fresh/backend" example/project "$third" auto "" https://api.fixture.test/api/health "$tmp/maintenance"; then
+    exit 1
+fi
+test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$second"
+bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health "$tmp/maintenance"
+test "$(tail -n 1 "$CALLS")" = maintenance:leave
+test ! -e "$CALLS.maintenance"
+test ! -e "$tmp/fresh/backend/.git/symsvel-deploy.pending"
+bash "$script" "$tmp/fresh/backend" example/project "$third" auto "" https://api.fixture.test/api/health "$tmp/maintenance"
+next="$third"
 # An immutable migration cannot be rewritten in production.
 printf '<?php // changed\n' > "$tmp/source/migrations/Version20261201000001.php"
 git -C "$tmp/source" commit -qam 'unsafe migration modification'
