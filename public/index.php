@@ -5,6 +5,13 @@ declare(strict_types=1);
 // Install without booting Symfony: APP_SECRET and DATABASE_URL are not ready yet.
 $backend = dirname(__DIR__);
 $path = parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
+// The technical deployment gate must run before Setup and Composer, including
+// when a previous delivery has been interrupted.
+require_once $backend.'/src/Maintenance/TechnicalMaintenance.php';
+if (\App\Maintenance\TechnicalMaintenance::active(dirname($backend))) {
+    \App\Maintenance\TechnicalMaintenance::respond($backend, is_string($path) ? $path : '/', $_SERVER);
+}
+
 if (in_array($path, ['/setup', '/setup/admin', '/prod_settings', '/prod_settings/admin'], true)) {
     $installer = $backend.'/src/Setup/StandaloneSetup.php';
     if (!is_file($installer) || is_link($installer)) {
