@@ -157,13 +157,15 @@ final class StandaloneSetup
             // ProjectChannel belongs to backend/.symsvel, not the workspace
             // SetupState. A fresh Git clone never contains this ignored file.
             self::prepareProductionChannel($backend);
-            (new ProductionEnvironmentWriter())->write($backend, $databaseUrl, $domain, $origins, $name);
+            $storage = DocumentStorageSetup::prepare($backend, $_POST['storage_public_url'] ?? '', true);
+            (new ProductionEnvironmentWriter())->write($backend, $databaseUrl, $domain, $origins, $name, $storage);
             $metadata->save($workspace, $name, $domain);
             $setupConfig->save($workspace, $repos);
             (new SetupState())->transition($workspace, SetupState::PENDING, SetupState::RUNNING);
             self::redirect('/prod_settings/admin');
         }
-        self::writeLocalEnvironment($backend, $databaseUrl, $domain, $origins, $name);
+        $storage = DocumentStorageSetup::prepare($backend, $_POST['storage_public_url'] ?? '', false);
+        self::writeLocalEnvironment($backend, $databaseUrl, $domain, $origins, $name, $storage);
         $metadata->save($workspace, $name, $domain);
         // The established Tooling command owns database creation and migrations.
         self::command($backend, ['symsvel:setup:database', '--no-interaction'], null, 'Database preparation');
@@ -193,8 +195,9 @@ final class StandaloneSetup
         ProjectChannel::write($backend, $channel);
     }
 
-    private static function writeLocalEnvironment(string $backend, string $databaseUrl, string $domain, array $origins, string $name): void
+    private static function writeLocalEnvironment(string $backend, string $databaseUrl, string $domain, array $origins, string $name, array $storage = []): void
     {
+        DocumentStorageSetup::assertParameters($storage);
         $path = $backend.'/.env.local';
         if (is_link($path) || (file_exists($path) && !is_file($path))) {
             throw new \RuntimeException('Invalid local configuration.');
@@ -209,6 +212,7 @@ final class StandaloneSetup
         }
         $keys = ['APP_ENV', 'APP_DEBUG', 'APP_SECRET', 'DATABASE_URL', 'SYMSVEL_CORS_ALLOW_ORIGIN',
             'SYMSVEL_PROJECT_NAME_B64', 'SYMSVEL_BO_DOMAIN', 'SYMSVEL_BACK_ORIGIN', 'SYMSVEL_BO_ORIGIN', 'SYMSVEL_APP_ORIGIN', 'SYMSVEL_FRONT_ORIGIN'];
+        $keys = array_merge($keys, array_keys($storage));
         $lines = array_values(array_filter($lines, static function (string $line) use ($keys): bool {
             foreach ($keys as $key) {
                 if (preg_match('/^\s*'.preg_quote($key, '/').'\s*=/', $line) === 1) {
@@ -220,9 +224,11 @@ final class StandaloneSetup
         $values = ['APP_ENV' => 'dev', 'APP_DEBUG' => '1',
             'APP_SECRET' => $secret ?? bin2hex(random_bytes(32)), 'DATABASE_URL' => $databaseUrl,
             'SYMSVEL_PROJECT_NAME_B64' => base64_encode(trim($name))]
-            + (new ProjectUrlMapping())->environment($origins, $domain);
+            + (new ProjectUrlMapping())->environment($origins, $domain) + $storage;
         foreach ($values as $key => $value) {
-            $lines[] = $key.'='.json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            $lines[] = $key.'='.(array_key_exists($key, $storage)
+                ? DocumentStorageSetup::encode($key, $value)
+                : json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
         }
         $temp = tempnam($backend, '.env-setup-');
         if ($temp === false) {
@@ -414,7 +420,13 @@ final class StandaloneSetup
         foreach (['back' => 'Back (API)', 'bo' => 'Back-office', 'app' => 'Application', 'front' => 'Front public'] as $scope => $label) {
             $body .= self::input($label, 'origin_'.$scope, '', in_array($scope, ['back', 'bo'], true), 'url', ' data-origin-scope="'.$scope.'"');
         }
-        $body .= '</fieldset><fieldset><legend>Base de données</legend>'
+        $body .= '</fieldset>';
+        if (DocumentStorageSetup::available()) {
+            $body .= '<fieldset><legend>'.self::esc(DocumentStorageSetup::text('setup.documents.title')).'</legend>'
+                .self::input(DocumentStorageSetup::text('setup.documents.public_url'), 'storage_public_url', '', false, 'url')
+                .'<p>'.self::esc(DocumentStorageSetup::text('setup.documents.help')).'</p></fieldset>';
+        }
+        $body .= '<fieldset><legend>Base de données</legend>'
             .'<label for="db_driver">SGBD</label><select id="db_driver" name="db_driver">'
             .'<option value="postgresql">PostgreSQL</option><option value="mysql">MySQL</option>'
             .'<option value="mariadb">MariaDB</option><option value="sqlite">SQLite</option></select>'

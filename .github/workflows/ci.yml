@@ -295,3 +295,36 @@ jobs:
           export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
           command -v sqlite3
           bash tests/Fixtures/Deployment/qualify-native-maintenance.sh .symmaintenance-core .symmaintenance-tooling .symmaintenance-module-settings
+
+  documents-setup:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-tooling
+          ref: 13312652b51fa4126b7b94adbbc5525daf6c78b9
+          path: .symdocuments-tooling
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-documents
+          ref: dev
+          path: .symdocuments-module
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, pdo_sqlite, sodium
+          coverage: none
+          tools: composer:v2
+      - name: Install locked dependencies
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          composer config --global github-oauth.github.com "$SYMSVEL_READ_TOKEN"
+          composer install --no-interaction --prefer-dist --no-progress
+      - name: Qualify native Setup with actual Documents and Tooling sources
+        run: |
+          vendor/bin/phpunit --bootstrap tests/Fixtures/documents-setup-bootstrap.php tests/Setup/DocumentStorageSetupTest.php --display-skipped --fail-on-skipped
