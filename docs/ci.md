@@ -66,3 +66,9 @@ The deployment test still requires an inactive workflow in the framework reposit
 FR : le hook automatique doit bloquer aussi la sonde HTTP pendant la mutation ; la fixture vérifie le passage `enter`, `probe`, contrôle HTTP, puis `leave` et le maintien de la fermeture des routes applicatives après échec.
 
 EN: the automatic maintenance hook must block the HTTP probe during mutation; the fixture checks `enter`, `probe`, HTTP verification, then `leave`, and retention of the application gate after failure.
+
+## Livraison native (02/12/2026) / Native delivery (2026-12-02)
+
+FR : ce lot remplace la fixture historique de hook (enter/probe/leave) par un dépôt Git local réel et le superviseur Tooling réel, épinglé à la révision qualifiée 5e554fa pour la CI de ce chantier. PHP applicatif et HTTP restent simulés ; la fixture teste le marqueur, le refus avant mutation sans 503 technique, la vérification sous verrou, l'échec de readiness, la reprise exacte, le refus de modifier le bootstrap et les migrations immuables. La qualification réelle du kernel assemblé, des SAPI, des comptes distincts, des processus orphelins et des workers demeure nécessaire. Aucun hook obligatoire ni parcours FTP assisté. Les sections historiques relatives au hook décrivent le contrat remplacé.
+
+EN: this lot replaces the historical hook fixture (enter/probe/leave) with a real local Git repository and actual Tooling supervisor pinned to qualified revision 5e554fa in this work's CI. Application PHP and HTTP remain simulated; the fixture covers the marker, refusal before mutation without technical 503, verification under lock, failed readiness, exact retry, protected bootstrap and immutable migrations. Real assembled kernel, SAPIs, separate accounts, orphan processes and workers still require qualification. No mandatory hook or assisted FTP delivery. Historical hook sections describe the superseded contract.

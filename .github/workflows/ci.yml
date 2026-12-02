@@ -31,8 +31,17 @@ jobs:
         run: php tests/Fixtures/Deployment/check-native-maintenance.php
       - name: Verify native request draining
         run: php tests/Fixtures/Deployment/check-request-drain.php
+      - name: Checkout qualified native Tooling supervisor for delivery fixture
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-tooling
+          ref: 5e554fa8723ba31bfb35baf49f3670eabc685c02
+          path: .symtooling-delivery-ci
+          persist-credentials: false
       - name: Verify backend deployment contract
-        run: bash tests/Fixtures/Deployment/check-backend-deploy.sh
+        run: |
+          SYMSVEL_DELIVERY_TOOLING_DIR="$GITHUB_WORKSPACE/.symtooling-delivery-ci" bash tests/Fixtures/Deployment/check-backend-deploy.sh
+          rm -rf -- .symtooling-delivery-ci
       - name: Lint native setup bootstrap
         run: |
           php -l public/index.php

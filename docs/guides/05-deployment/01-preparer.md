@@ -4,7 +4,7 @@ SymSvel utilise un backend PHP et des interfaces SvelteKit statiques. Vous pouve
 
 | Composant | Racine HTTP | Besoins |
 | --- | --- | --- |
-| Back | backend/public | PHP 8.4+, extensions, base de données, HTTPS |
+| Back | backend/public | PHP 8.4+ HTTP et CLI, Composer 2, extensions, base de données, HTTPS |
 | BO | dossier de build | Serveur de fichiers statiques, HTTPS |
 | App | dossier de build | Idem, si installée |
 | Front | dossier de build | Idem, si installé |
@@ -44,6 +44,6 @@ FR : le stub CD prend aussi en charge la livraison d'un backend déjà initialis
 
 EN: the stub also supports incremental delivery of an initialized backend, without module installation or Setup replay. See the [deployment and recovery contract](03-livraison.md).
 
-FR : après Setup, activer explicitement les livraisons au push uniquement avec un hook de maintenance serveur qualifié ; voir [le contrat de livraison](03-livraison.md).
+FR : après Setup, activer explicitement les livraisons au push seulement après qualification du verrou natif, des permissions, du SAPI, des workers et du parcours de reprise ; voir [le contrat de livraison](03-livraison.md). Aucun hook serveur obligatoire. Hébergement FTP seul non pris en charge ; PHP CLI et Composer accessibles requis. Le transfert statique peut utiliser FTP/FTPS. SSH est requis pour le transport CD fourni, pas pour la maintenance native.
 
-EN: after Setup, explicitly enable push delivery only with a qualified server maintenance hook; see the [delivery contract](03-livraison.md).
+EN: after Setup, explicitly enable push delivery only after qualifying native locking, permissions, SAPI, workers and recovery; see the [delivery contract](03-livraison.md). No mandatory server hook. FTP-only hosting is unsupported; accessible PHP CLI and Composer are required. Static files may be transferred over FTP/FTPS. SSH is required for the supplied CD transport, not for native maintenance.
