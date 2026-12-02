@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       maintenance_confirmed:
-        description: Production writes stopped (required for updates)
+        description: Production workers/writers stopped or qualified (required for manual updates)
         type: boolean
         default: false
         required: true
@@ -41,7 +41,6 @@ jobs:
           HEALTH_URL: https://api.example.com/api/health
           MAINTENANCE_CONFIRMED: ${{ inputs.maintenance_confirmed || false }}
           DEPLOY_EVENT: ${{ github.event_name }}
-          MAINTENANCE_HOOK: ${{ vars.SYMSVEL_BACKEND_MAINTENANCE_HOOK }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main ]] || { echo "Deploy from main only"; exit 1; }
@@ -60,9 +59,7 @@ jobs:
           [[ "$MAINTENANCE_CONFIRMED" == true || "$MAINTENANCE_CONFIRMED" == false ]] || exit 1
           if [[ "$DEPLOY_EVENT" == push ]]; then
             MAINTENANCE_CONFIRMED=auto
-            [[ -n "$MAINTENANCE_HOOK" ]] || { echo "Configure server maintenance hook"; exit 1; }
           fi
-          [[ -z "$MAINTENANCE_HOOK" || "$MAINTENANCE_HOOK" =~ ^/[A-Za-z0-9._/-]+$ ]] || { echo "Invalid maintenance hook path"; exit 1; }
 
           install -d -m 700 "$RUNNER_TEMP/symsvel-ssh"
           printf '%s\n' "$SSH_PRIVATE_KEY" > "$RUNNER_TEMP/symsvel-ssh/id_ed25519"
@@ -74,5 +71,5 @@ jobs:
             -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$RUNNER_TEMP/symsvel-ssh/known_hosts" -p "$SSH_PORT" \
             -- "$SSH_USER@$SSH_HOST" \
-            "bash -s -- '$DEPLOY_PATH' '$GITHUB_REPOSITORY' '$GITHUB_SHA' '$MAINTENANCE_CONFIRMED' '$RUNTIME_USER' '$HEALTH_URL' '$MAINTENANCE_HOOK'" \
+            "bash -s -- '$DEPLOY_PATH' '$GITHUB_REPOSITORY' '$GITHUB_SHA' '$MAINTENANCE_CONFIRMED' '$RUNTIME_USER' '$HEALTH_URL'" \
             < .github/scripts/deploy-backend.sh

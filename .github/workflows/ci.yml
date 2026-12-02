@@ -27,8 +27,21 @@ jobs:
           extensions: ctype, iconv, intl, pdo_sqlite, sodium
           coverage: none
           tools: composer:v2
+      - name: Verify native maintenance contract without Composer
+        run: php tests/Fixtures/Deployment/check-native-maintenance.php
+      - name: Verify native request draining
+        run: php tests/Fixtures/Deployment/check-request-drain.php
+      - name: Checkout qualified native Tooling supervisor for delivery fixture
+        uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-tooling
+          ref: 5e554fa8723ba31bfb35baf49f3670eabc685c02
+          path: .symtooling-delivery-ci
+          persist-credentials: false
       - name: Verify backend deployment contract
-        run: bash tests/Fixtures/Deployment/check-backend-deploy.sh
+        run: |
+          SYMSVEL_DELIVERY_TOOLING_DIR="$GITHUB_WORKSPACE/.symtooling-delivery-ci" bash tests/Fixtures/Deployment/check-backend-deploy.sh
+          rm -rf -- .symtooling-delivery-ci
       - name: Lint native setup bootstrap
         run: |
           php -l public/index.php
@@ -226,3 +239,59 @@ jobs:
           GIT_TERMINAL_PROMPT: '0'
           COMPOSER_NO_INTERACTION: '1'
         run: python tests/Fixtures/Windows/check-dev-installation.py .symcli-ci/bin/symsvel "$env:RUNNER_TEMP/symsvel full CT"
+
+  native-maintenance-platforms:
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - run: php tests/Fixtures/Deployment/check-native-maintenance.php
+      - run: php tests/Fixtures/Deployment/check-request-drain.php
+
+  assembled-maintenance:
+    # Exact feature sources, without changing production Composer constraints.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-core
+          ref: db417c3bbf0611e23eedaf4a048c514bca15017d
+          path: .symmaintenance-core
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-tooling
+          ref: 5e554fa8723ba31bfb35baf49f3670eabc685c02
+          path: .symmaintenance-tooling
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-settings
+          ref: 68f9da5327eab442220ecdc92ef40f9d55a380ef
+          path: .symmaintenance-module-settings
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, pdo_sqlite, sodium, curl
+          coverage: none
+          tools: composer:v2
+      - name: Qualify exact maintenance revisions with real HTTP and SQLite
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          command -v sqlite3
+          bash tests/Fixtures/Deployment/qualify-native-maintenance.sh .symmaintenance-core .symmaintenance-tooling .symmaintenance-module-settings

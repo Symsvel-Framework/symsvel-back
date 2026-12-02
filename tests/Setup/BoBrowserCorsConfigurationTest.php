@@ -14,6 +14,7 @@ final class BoBrowserCorsConfigurationTest extends TestCase
         $config = Yaml::parseFile(dirname(__DIR__, 2).'/config/packages/nelmio_cors.yaml');
         $cors = $config['nelmio_cors'];
         self::assertFalse($cors['defaults']['allow_credentials']);
+        self::assertSame(['X-SymSvel-Maintenance', 'X-SymSvel-Maintenance-Mode'], $cors['defaults']['expose_headers']);
         self::assertSame(['Content-Type'], $cors['paths']['^/apibo/auth/browser(?:/|$)']['allow_headers']);
         self::assertTrue($cors['paths']['^/apibo/auth/browser(?:/|$)']['allow_credentials']);
         self::assertSame(['POST', 'OPTIONS'], $cors['paths']['^/apibo/auth/browser(?:/|$)']['allow_methods']);

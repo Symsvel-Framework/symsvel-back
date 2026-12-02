@@ -66,3 +66,19 @@ The deployment test still requires an inactive workflow in the framework reposit
 FR : le hook automatique doit bloquer aussi la sonde HTTP pendant la mutation ; la fixture vérifie le passage `enter`, `probe`, contrôle HTTP, puis `leave` et le maintien de la fermeture des routes applicatives après échec.
 
 EN: the automatic maintenance hook must block the HTTP probe during mutation; the fixture checks `enter`, `probe`, HTTP verification, then `leave`, and retention of the application gate after failure.
+
+## Livraison native (02/12/2026) / Native delivery (2026-12-02)
+
+FR : ce lot remplace la fixture historique de hook (enter/probe/leave) par un dépôt Git local réel et le superviseur Tooling réel, épinglé à la révision qualifiée 5e554fa pour la CI de ce chantier. PHP applicatif et HTTP restent simulés ; la fixture teste le marqueur, le refus avant mutation sans 503 technique, la vérification sous verrou, l'échec de readiness, la reprise exacte, le refus de modifier le bootstrap et les migrations immuables. La qualification réelle du kernel assemblé, des SAPI, des comptes distincts, des processus orphelins et des workers demeure nécessaire. Aucun hook obligatoire ni parcours FTP assisté. Les sections historiques relatives au hook décrivent le contrat remplacé.
+
+EN: this lot replaces the historical hook fixture (enter/probe/leave) with a real local Git repository and actual Tooling supervisor pinned to qualified revision 5e554fa in this work's CI. Application PHP and HTTP remain simulated; the fixture covers the marker, refusal before mutation without technical 503, verification under lock, failed readiness, exact retry, protected bootstrap and immutable migrations. Real assembled kernel, SAPIs, separate accounts, orphan processes and workers still require qualification. No mandatory hook or assisted FTP delivery. Historical hook sections describe the superseded contract.
+
+## Qualification conjointe / Joint maintenance qualification
+
+FR : `assembled-maintenance` assemble Back avec Core db417c3, Tooling 5e554fa, Settings 68f9da5 via Composer path vérifiés et les autres modules BO natifs dev. Flex désactivé dans la fixture, Runtime autorisé, bundle map réel et imports déclarés. Migrations initiales SQLite, Settings sync, admin initial et jeton émis par le vrai store Auth (pas de test interactif 2FA). Serveur PHP HTTP réel et readiness prod : défaut false, refus anonyme, bascule autorisée, santé, CORS, blocage métier, priorité technique, sortie technique sans modifier le booléen, reprise fonctionnelle. CT SAPI et navigateur réels encore nécessaires. Aucun pin dans le Composer projet.
+
+EN: `assembled-maintenance` assembles Back with verified Composer path sources Core db417c3, Tooling 5e554fa, Settings 68f9da5 and the remaining native BO dev modules. Isolated fixture disables Flex, enables Runtime, uses real bundle map and declared imports. SQLite initial migrations, Settings sync, initial admin, real Auth store fixture token (not interactive 2FA). Real PHP HTTP server and prod readiness: default false, anonymous refusal, authorized toggle, health, CORS, business blocking, technical precedence, release retaining functional state, recovery. Target SAPI and browser CT remain required. No pins in project Composer requirements.
+
+FR : suite au défaut d'enregistrement du fournisseur natif détecté par le premier assemblage, la fixture vérifie immédiatement la ligne `settings.maintenance` et sa valeur par défaut après `settings:sync`. Le pin Settings pointe sur le correctif explicite ; aucun affaiblissement du contrôle HTTP.
+
+EN: following the missing native provider detected by the first assembly, the fixture checks the `settings.maintenance` row and its default immediately after `settings:sync`. Settings is pinned to the explicit registration fix; HTTP checks remain strict.

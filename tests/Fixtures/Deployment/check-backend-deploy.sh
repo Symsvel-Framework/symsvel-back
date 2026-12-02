@@ -17,10 +17,12 @@ export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
 git config --global user.name Fixture
 git config --global user.email fixture@example.test
 git init -q -b main "$tmp/source"
-mkdir -p "$tmp/source/public" "$tmp/source/src/Setup" "$tmp/bin"
+mkdir -p "$tmp/source/public" "$tmp/source/src/Setup" "$tmp/source/src/Maintenance" "$tmp/bin"
+cp "$root/public/index.php" "$tmp/source/public/index.php"
+cp "$root/src/Maintenance/TechnicalMaintenance.php" "$tmp/source/src/Maintenance/TechnicalMaintenance.php"
 printf '{}\n' > "$tmp/source/composer.json"
 printf '{}\n' > "$tmp/source/composer.lock"
-touch "$tmp/source/public/index.php" "$tmp/source/src/Setup/StandaloneSetup.php"
+touch "$tmp/source/src/Setup/StandaloneSetup.php"
 git -C "$tmp/source" add .
 git -C "$tmp/source" commit -qm fixture
 revision="$(git -C "$tmp/source" rev-parse HEAD)"
@@ -73,7 +75,17 @@ mkdir -p "$tmp/source/.symsvel" "$tmp/source/scripts" "$tmp/source/bin" "$tmp/so
 printf '{"schema":1,"entries":[]}\n' > "$tmp/source/.symsvel/translation-sources.json"
 printf '{}\n' > "$tmp/source/.symsvel/modules.json"
 printf '<?php\n' > "$tmp/source/scripts/symsvel-module-precache.php"
-printf '<?php\n' > "$tmp/source/bin/console"
+cat > "$tmp/source/bin/console" <<'VERIFY'
+<?php
+$root = dirname(__DIR__, 2);
+$state = json_decode((string) file_get_contents($root.'/.symsvel/maintenance.json'), true, 8, JSON_THROW_ON_ERROR);
+$expected = ['symsvel:production:verify', '--env=prod', '--no-interaction', '--revision='.$state['revision']];
+if (array_slice($argv, 1) !== $expected) exit(3);
+$lock = fopen($root.'/.symsvel/maintenance-requests.lock', 'rb');
+if (flock($lock, LOCK_SH | LOCK_NB)) exit(4);
+file_put_contents(getenv('CALLS'), "verify\n", FILE_APPEND);
+exit(getenv('FAIL_VERIFY') === '1' ? 1 : 0);
+VERIFY
 printf '<?php\n' > "$tmp/source/migrations/Version20261201000001.php"
 printf '{"packages":[],"packages-dev":[]}\n' > "$tmp/source/composer.lock"
 git -C "$tmp/source" add .
@@ -84,6 +96,14 @@ printf '{"schema":1,"status":"completed"}' > "$tmp/fresh/.symsvel/setup.json"
 printf 'keep private env' > "$tmp/fresh/backend/.env.local"
 rm "$tmp/fresh/backend/src/Setup/StandaloneSetup.php"
 rm "$tmp/fresh/backend/composer-called"
+touch "$tmp/fresh/.symsvel/maintenance-requests.lock"
+tooling_dir="${SYMSVEL_DELIVERY_TOOLING_DIR:-$root/vendor/symsvel-framework/tooling}"
+installed="$tmp/fresh/backend/vendor/symsvel-framework/tooling"
+mkdir -p "$installed/bin" "$installed/src/Installation"
+cp "$tooling_dir/bin/symsvel-production-deliver.php" "$installed/bin/"
+for class in SetupState TechnicalMaintenanceState GitProductionDelivery; do
+    cp "$tooling_dir/src/Installation/$class.php" "$installed/src/Installation/"
+done
 # Stub only the application and Composer. Use real PHP for release preflight.
 # The previous fixture installed a php shim, so find PHP without its bin dir.
 real_php="$(PATH="${PATH#"$tmp/bin:"}" command -v php)"
@@ -96,18 +116,24 @@ if [[ "$1" == -r ]]; then
     fi
     exec "$REAL_PHP" "$@"
 fi
+if [[ "$1" == */bin/symsvel-production-deliver.php ]]; then
+    exec "$REAL_PHP" "$@"
+fi
 printf '%s\n' "$*" >> "$CALLS"
 PHP
 cat > "$tmp/bin/composer" <<'COMPOSER'
 #!/usr/bin/env bash
 set -eu
 [[ "$*" == "install --prefer-dist --no-interaction --no-progress --no-scripts" ]]
+test -f ../.symsvel/maintenance.json
 printf '%s\n' "$*" >> "$CALLS"
 COMPOSER
 cat > "$tmp/bin/curl" <<'CURL'
 #!/usr/bin/env bash
-printf '%s\n' 'healthcheck' >> "$CALLS"
-printf '%s' "${HEALTH_STATUS:-200}"
+set -eu
+test -f ../.symsvel/maintenance.json
+printf '%s\n' 'technical-gate' >> "$CALLS"
+printf '%s\n%s' '{"maintenance":true,"maintenance_mode":"technical","error":{"code":"maintenance"}}' "${HEALTH_STATUS:-503}"
 CURL
 chmod +x "$tmp/bin/composer" "$tmp/bin/php" "$tmp/bin/curl"
 export REAL_PHP="$real_php" CALLS="$tmp/update-calls"
@@ -120,63 +146,60 @@ test "$(cat "$tmp/fresh/.symsvel/setup.json")" = '{"schema":1,"status":"complete
 test ! -e "$tmp/fresh/backend/src/Setup/StandaloneSetup.php"
 grep -Fx 'install --prefer-dist --no-interaction --no-progress --no-scripts' "$CALLS"
 grep -Fx 'bin/console symsvel:production:migrate --env=prod --no-interaction --maintenance-confirmed' "$CALLS"
-grep -Fx 'healthcheck' "$CALLS"
-# The automatic path requires an external maintenance hook and a completed
-# Setup. Hook entry must precede all changes; a failed health check retains the
-# exact pending revision and does not reopen the service.
-cat > "$tmp/maintenance" <<'HOOK'
-#!/usr/bin/env bash
-set -eu
-printf '%s\n' "maintenance:$1" >> "$CALLS"
-if [[ "$1" == enter ]]; then
-    touch "$CALLS.maintenance"
-    rm -f "$CALLS.probe"
-elif [[ "$1" == probe ]]; then
-    test -f "$CALLS.maintenance"
-    touch "$CALLS.probe"
-elif [[ "$1" == leave ]]; then
-    test -f "$CALLS.probe"
-    rm "$CALLS.maintenance" "$CALLS.probe"
-else
-    exit 1
-fi
-HOOK
-chmod +x "$tmp/maintenance"
-if bash "$script" "$tmp/moved/backend" example/project "$next" auto "" https://api.fixture.test/api/health "$tmp/maintenance"; then
+grep -Fx 'technical-gate' "$CALLS"
+test "$(head -n 1 "$CALLS")" = technical-gate
+test "$(tail -n 1 "$CALLS")" = verify
+test ! -e "$tmp/fresh/.symsvel/maintenance.json"
+# The native automatic path never invokes a server-specific hook. A failed
+# public gate proof prevents every mutation; failed readiness retains the SHA.
+if bash "$script" "$tmp/moved/backend" example/project "$next" auto "" https://api.fixture.test/api/health; then
     exit 1
 fi
 printf 'second release\n' > "$tmp/source/release.txt"
 git -C "$tmp/source" add release.txt
 git -C "$tmp/source" commit -qm 'second release'
 second="$(git -C "$tmp/source" rev-parse HEAD)"
-if bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health; then
-    exit 1
-fi
-test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$next"
 : > "$CALLS"
-if HEALTH_STATUS=503 bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health "$tmp/maintenance"; then
+if HEALTH_STATUS=200 bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health; then
     exit 1
 fi
-test "$(head -n 1 "$CALLS")" = maintenance:enter
-test "$(tail -n 2 "$CALLS" | head -n 1)" = maintenance:probe
-test "$(tail -n 1 "$CALLS")" = healthcheck
-test -f "$CALLS.maintenance"
-test -f "$CALLS.probe"
+test "$(cat "$CALLS")" = technical-gate
+test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$next"
+test -f "$tmp/fresh/.symsvel/maintenance.json"
 test "$(cat "$tmp/fresh/backend/.git/symsvel-deploy.pending")" = "$second"
+: > "$CALLS"
+if FAIL_VERIFY=1 bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health; then
+    exit 1
+fi
+test "$(head -n 1 "$CALLS")" = technical-gate
+test "$(tail -n 1 "$CALLS")" = verify
+test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$second"
+test -f "$tmp/fresh/.symsvel/maintenance.json"
 printf 'third release\n' > "$tmp/source/release.txt"
 git -C "$tmp/source" commit -qam 'third release'
 third="$(git -C "$tmp/source" rev-parse HEAD)"
-if bash "$script" "$tmp/fresh/backend" example/project "$third" auto "" https://api.fixture.test/api/health "$tmp/maintenance"; then
+if bash "$script" "$tmp/fresh/backend" example/project "$third" auto "" https://api.fixture.test/api/health; then
     exit 1
 fi
 test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$second"
-bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health "$tmp/maintenance"
-test "$(tail -n 1 "$CALLS")" = maintenance:leave
-test ! -e "$CALLS.maintenance"
-test ! -e "$CALLS.probe"
+bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health
+test "$(tail -n 1 "$CALLS")" = verify
+test ! -e "$tmp/fresh/.symsvel/maintenance.json"
 test ! -e "$tmp/fresh/backend/.git/symsvel-deploy.pending"
-bash "$script" "$tmp/fresh/backend" example/project "$third" auto "" https://api.fixture.test/api/health "$tmp/maintenance"
+bash "$script" "$tmp/fresh/backend" example/project "$third" auto "" https://api.fixture.test/api/health
 next="$third"
+# The in-place native bootstrap itself must not be changed by this transport.
+printf '\n// changed native gate\n' >> "$tmp/source/src/Maintenance/TechnicalMaintenance.php"
+git -C "$tmp/source" commit -qam 'unsafe gate modification'
+gate_change="$(git -C "$tmp/source" rev-parse HEAD)"
+if bash "$script" "$tmp/fresh/backend" example/project "$gate_change" auto "" https://api.fixture.test/api/health; then
+    exit 1
+fi
+test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$next"
+test ! -e "$tmp/fresh/.symsvel/maintenance.json"
+git -C "$tmp/source" revert --no-edit "$gate_change"
+next="$(git -C "$tmp/source" rev-parse HEAD)"
+bash "$script" "$tmp/fresh/backend" example/project "$next" auto "" https://api.fixture.test/api/health
 # An immutable migration cannot be rewritten in production.
 printf '<?php // changed\n' > "$tmp/source/migrations/Version20261201000001.php"
 git -C "$tmp/source" commit -qam 'unsafe migration modification'

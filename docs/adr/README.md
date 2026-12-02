@@ -26,4 +26,6 @@ Pour une vue d'ensemble, consulter [Comprendre SymSvel](../architecture/index.md
 - [0011 : Bootstrap PHP natif avant Symfony](0011-bootstrap-php-natif.md)
 - [0012 : English technical output and bilingual native interfaces](0012-internationalization.md)
 
+- [0013 : Portabilité et maintenance native / Portability and native maintenance](0013-portabilite-maintenance-native.md)
+
 Les ADR définissent les choix validés. Les vérifications techniques restantes sont signalées dans les documents concernés ; elles ne constituent pas une validation de l'implémentation.

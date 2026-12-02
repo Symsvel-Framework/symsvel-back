@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Exact feature revisions, real native modules, disposable database and HTTP.
+set -euo pipefail
+root="$(cd "$(dirname "$0")/../../.." && pwd -P)"
+[[ $# == 3 ]] || exit 1
+core="$(cd "$1" && pwd -P)"
+tooling="$(cd "$2" && pwd -P)"
+settings="$(cd "$3" && pwd -P)"
+workspace="$(mktemp -d)"
+target="$workspace/backend"
+server_pid=''
+cleanup() {
+    if [[ -n "$server_pid" ]]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
+    rm -rf -- "$workspace"
+}
+trap cleanup EXIT
+mkdir -p "$target" "$workspace/.symsvel"
+git -C "$root" archive HEAD | tar -x -C "$target"
+rm -f "$target/composer.lock"
+php "$root/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$target" --prepare bo-only
+php "$root/tests/Fixtures/Deployment/prepare-maintenance-assembly.php" "$target" "$core" "$tooling" "$settings"
+composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
+composer --working-dir="$target" audit --locked
+composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
+composer --working-dir="$target" dump-autoload --no-interaction
+for pair in "core:$core" "tooling:$tooling" "module-settings:$settings"; do
+    package="${pair%%:*}"; source="${pair#*:}"
+    test -L "$target/vendor/symsvel-framework/$package"
+    test "$(realpath "$target/vendor/symsvel-framework/$package")" = "$source"
+done
+cd "$target"
+php scripts/symsvel-module-precache.php
+php "$root/tests/Fixtures/Deployment/activate-maintenance-assembly.php" "$target"
+mkdir -p var
+cat > .env.local <<'ENV'
+APP_ENV=prod
+APP_DEBUG=0
+APP_SECRET=symsvel-maintenance-qualification-only
+DATABASE_URL="sqlite:///%kernel.project_dir%/var/qualification.sqlite"
+SYMSVEL_BO_ORIGIN="https://bo.qualification.test"
+SYMSVEL_APP_ORIGIN="https://app.qualification.test"
+SYMSVEL_FRONT_ORIGIN="https://front.qualification.test"
+SYMSVEL_CORS_ALLOW_ORIGIN='^https://(bo|app|front)\.qualification\.test$'
+ENV
+export APP_ENV=prod APP_DEBUG=0
+export DATABASE_URL="sqlite:///$target/var/qualification.sqlite"
+printf '{"schema":1,"status":"running"}\n' > ../.symsvel/setup.json
+php bin/console doctrine:migrations:execute 'DoctrineMigrations\Version20000000000000' --up --no-interaction
+php bin/console symsvel:module:migrations:compile --source=composer --workspace="$workspace" --execute --setup-initial --no-interaction
+php bin/console symsvel:settings:sync --no-interaction
+# Diagnose provider registration and synchronization before HTTP startup.
+php -r '$db = new PDO("sqlite:var/qualification.sqlite"); $row = $db->query("SELECT value FROM symsvel_settings WHERE setting_key = '\''settings.maintenance'\''")->fetch(PDO::FETCH_ASSOC); if ($row === false || $row["value"] !== "0") { fwrite(STDERR, "Native maintenance default was not synchronized.\n"); exit(1); }'
+printf '{"schema":1,"status":"database_ready"}\n' > ../.symsvel/setup.json
+printf '%s' '{"email":"dev@qualification.test","password":"Qualification-Only-2026!","language":"en"}' | php bin/console symsvel:admins:bootstrap:stdin --no-interaction
+php bin/console symsvel:admins:bootstrap:verify --no-interaction
+printf '{"schema":1,"status":"completed"}\n' > ../.symsvel/setup.json
+php bin/console cache:clear --env=prod --no-interaction
+php -S 127.0.0.1:18766 -t public public/index.php > "$workspace/http.log" 2>&1 &
+server_pid=$!
+for attempt in $(seq 1 30); do
+    if curl --silent --output /dev/null http://127.0.0.1:18766/api/health; then break; fi
+    sleep 1
+done
+if ! php "$root/tests/Fixtures/Deployment/check-assembled-maintenance.php" "$target"; then
+    tail -n 120 "$workspace/http.log" >&2
+    exit 1
+fi
+echo 'Actual native Back HTTP, SQLite, ACL recovery and CLI readiness qualified.'

@@ -4,14 +4,13 @@ set -euo pipefail
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 
-[[ $# == 6 || $# == 7 ]] || fail "Usage: deploy-backend.sh TARGET OWNER/REPO SHA MAINTENANCE RUNTIME_USER HEALTH_URL [MAINTENANCE_HOOK]"
+[[ $# == 6 ]] || fail "Usage: deploy-backend.sh TARGET OWNER/REPO SHA MAINTENANCE RUNTIME_USER HEALTH_URL"
 target=$1
 repository=$2
 revision=$3
 maintenance=$4
 runtime_user=$5
 health_url=$6
-maintenance_hook=${7:-}
 [[ "$target" =~ ^/[A-Za-z0-9._/-]+$ && "$target" != /var/www/example/backend ]] || fail "Invalid deployment target"
 [[ "$repository" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || fail "Invalid repository"
 [[ "$revision" =~ ^[a-f0-9]{40}$ ]] || fail "Invalid commit"
@@ -44,13 +43,6 @@ if [[ ! -e ../.symsvel/setup.json ]]; then
 fi
 
 [[ "$maintenance" == true || "$maintenance" == auto ]] || fail "Stop production writes and confirm maintenance before updating"
-if [[ "$maintenance" == auto ]]; then
-    [[ -n "$maintenance_hook" ]] || fail "Configure a server maintenance hook before automatic delivery"
-fi
-if [[ -n "$maintenance_hook" ]]; then
-    [[ "$maintenance_hook" =~ ^/[A-Za-z0-9._/-]+$ && -f "$maintenance_hook" && -x "$maintenance_hook" && ! -L "$maintenance_hook" ]] || fail "Invalid server maintenance hook"
-    [[ "$(realpath -- "$maintenance_hook")" == "$maintenance_hook" && "$maintenance_hook" != "$(dirname "$target")/"* ]] || fail "Maintenance hook must be canonical and outside the project workspace"
-fi
 [[ "$health_url" != https://api.example.com/api/health ]] || fail "Configure HEALTH_URL for the project"
 [[ -d .git && ! -L .git && ! -L .env.local && -f .env.local && ! -L .symsvel ]] || fail "Existing production checkout or environment is unsafe"
 command -v flock >/dev/null || fail "flock is required for updates"
@@ -68,6 +60,8 @@ runtime=("$php_bin")
 if [[ -n "$runtime_user" && "$runtime_user" != "$(id -un)" ]]; then
     [[ "$(id -u "$runtime_user")" != 0 ]] || fail "Runtime user must not be root"
     runtime=(sudo -n -u "$runtime_user" -- "$php_bin")
+else
+    runtime_user=""
 fi
 "${runtime[@]}" -r '$p="../.symsvel/setup.json"; $s=json_decode((string)file_get_contents($p),true,512,JSON_THROW_ON_ERROR); exit(PHP_VERSION_ID>=80400 && is_readable(".env.local") && ($s["schema"]??null)===1 && ($s["status"]??null)==="completed" ? 0 : 1);' || fail "Completed Setup and readable runtime environment required"
 for journal in migration-recovery.json module-removal-recovery.json; do
@@ -87,6 +81,10 @@ else
     [[ "$(git rev-parse FETCH_HEAD)" == "$revision" ]] || fail "main changed after dispatch"
 fi
 git merge-base --is-ancestor "$previous" "$revision" || fail "Non-fast-forward delivery refused"
+# The installed gate must survive the entire in-place delivery. Changes to its
+# own entry point or implementation require a separately qualified baseline.
+[[ -f public/index.php && ! -L public/index.php && -f src/Maintenance/TechnicalMaintenance.php && ! -L src/Maintenance/TechnicalMaintenance.php ]] || fail "Install and qualify the native maintenance baseline first"
+git diff --quiet "$previous" "$revision" -- public/index.php src/Maintenance/TechnicalMaintenance.php || fail "Native gate changes require a separate baseline delivery"
 # A pending SQL delivery can only resume the exact checked-out release.
 if [[ -e ../.symsvel/production-migrations.json || -L ../.symsvel/production-migrations.json ]]; then
     [[ "$previous" == "$revision" && ! -L ../.symsvel/production-migrations.json ]] || fail "Resume the interrupted release before a newer deployment"
@@ -123,47 +121,61 @@ while IFS= read -r -d '' entry; do
         *) fail "Unexpected tracked production modification: $entry" ;;
     esac
 done < <(git status --porcelain=v1 -z --untracked-files=no)
-# Record the exact release before any local mutation. A failed operation must
-# not silently advance to another revision, even if SQL has not started yet.
+# The installed Tooling supervisor must already exist before changing vendor.
+# It loads the three coordination classes directly, not the Composer autoloader.
+adapter="$target/vendor/symsvel-framework/tooling/bin/symsvel-production-deliver.php"
+[[ -f "$adapter" && -r "$adapter" && ! -L "$adapter" ]] || fail "Install and qualify native delivery Tooling before updating"
+[[ -f ../.symsvel/maintenance-requests.lock && ! -L ../.symsvel/maintenance-requests.lock ]] || fail "Native request lock is not initialized"
+# Record the exact release before any local mutation.
 (umask 077; printf '%s\n' "$revision" > "$pending")
-if [[ -n "$maintenance_hook" ]]; then
-    "$maintenance_hook" enter "$target" "$revision" || fail "Unable to establish production maintenance"
-fi
-for path in src/Setup/StandaloneSetup.php .symsvel/modules.json; do
-    if ! git diff --quiet -- "$path"; then
-        [[ ! -L "$path" ]] || fail "Unsafe generated path"
-        git restore --source=HEAD --worktree -- "$path"
-    fi
-done
-# No force checkout/reset, and Git must not overwrite ignored local files.
-git merge --ff-only --no-overwrite-ignore "$revision"
-[[ "$(git rev-parse HEAD)" == "$revision" ]] || fail "Unexpected deployed commit"
-[[ -f composer.lock && -f composer.json && -f .symsvel/translation-sources.json ]] || fail "Incomplete locally assembled release"
 
-# Composer writes vendor as the deployment account. Database/cache operations
-# use the configured PHP runtime account, without weakening secret permissions.
-APP_ENV=prod APP_DEBUG=0 composer install --prefer-dist --no-interaction --no-progress --no-scripts
-git diff --exit-code -- composer.json composer.lock
-php scripts/symsvel-module-precache.php --production-metadata
-"${runtime[@]}" scripts/symsvel-module-precache.php --cache-only
-"${runtime[@]}" bin/console symsvel:production:migrate --env=prod --no-interaction --maintenance-confirmed
-"${runtime[@]}" bin/console assets:install public --env=prod --no-interaction
-"${runtime[@]}" bin/console cache:clear --env=prod --no-interaction
-# Setup remains locked throughout, including after any restoration of its file.
-if [[ -f src/Setup/StandaloneSetup.php ]]; then
-    rm -- src/Setup/StandaloneSetup.php
-fi
-# Keep maintenance enabled on failure. The server hook owns the web-server policy.
-# Only expose the real health endpoint after vendor, migrations and cache are ready.
-if [[ -n "$maintenance_hook" ]]; then
-    "$maintenance_hook" probe "$target" "$revision" || fail "Unable to enable the isolated health probe"
-fi
-status="$(curl --fail --silent --show-error --max-time 30 --retry 2 --output /dev/null --write-out '%{http_code}' "$health_url")"
-[[ "$status" == 200 ]] || fail "Health endpoint did not return HTTP 200"
-if [[ -n "$maintenance_hook" ]]; then
-    "$maintenance_hook" leave "$target" "$revision" || fail "Unable to release production maintenance"
-    printf '%s\n' "Backend revision $revision delivered; maintenance released."
-else
-    printf '%s\n' "Backend revision $revision delivered and health endpoint reachable. Check the application, then release maintenance."
-fi
+# Runs only inside the Tooling supervisor's marker and exclusive request lock.
+# No user-supplied code and no external maintenance hook.
+mutate_release() {
+    set -euo pipefail
+    local revision=$1 health_url=$2 php_bin=$3 runtime_user=$4
+    local -a runtime=("$php_bin")
+    if [[ "$runtime_user" != - ]]; then
+        runtime=(sudo -n -u "$runtime_user" -- "$php_bin")
+    fi
+    # The public API must demonstrably see the technical marker before any
+    # tracked files, dependencies, cache, database or assets are mutated.
+    local probe
+    probe="$(curl --silent --show-error --proto '=https' --max-time 30 --header 'Cache-Control: no-cache' --write-out $'\n%{http_code}' "$health_url")"
+    printf '%s' "$probe" | "$php_bin" -r '
+$raw=stream_get_contents(STDIN);
+$split=strrpos($raw,"\n");
+if ($split===false || substr($raw,$split+1)!=="503") exit(1);
+try {$data=json_decode(substr($raw,0,$split),true,16,JSON_THROW_ON_ERROR);}
+catch (Throwable) {exit(1);}
+exit(($data["maintenance"]??null)===true && ($data["maintenance_mode"]??null)==="technical" && ($data["error"]["code"]??null)==="maintenance" ? 0 : 1);
+'
+    for path in src/Setup/StandaloneSetup.php .symsvel/modules.json; do
+        if ! git diff --quiet -- "$path"; then
+            [[ ! -L "$path" ]]
+            git restore --source=HEAD --worktree -- "$path"
+        fi
+    done
+    git merge --ff-only --no-overwrite-ignore "$revision"
+    [[ "$(git rev-parse HEAD)" == "$revision" ]]
+    [[ -f composer.lock && -f composer.json && -f .symsvel/translation-sources.json ]]
+
+    APP_ENV=prod APP_DEBUG=0 composer install --prefer-dist --no-interaction --no-progress --no-scripts
+    git diff --exit-code -- composer.json composer.lock
+    "$php_bin" scripts/symsvel-module-precache.php --production-metadata
+    "${runtime[@]}" scripts/symsvel-module-precache.php --cache-only
+    "${runtime[@]}" bin/console symsvel:production:migrate --env=prod --no-interaction --maintenance-confirmed
+    "${runtime[@]}" bin/console assets:install public --env=prod --no-interaction
+    "${runtime[@]}" bin/console cache:clear --env=prod --no-interaction
+    if [[ -f src/Setup/StandaloneSetup.php ]]; then
+        rm -- src/Setup/StandaloneSetup.php
+    fi
+}
+# The parent retains its existing deployment lock; the supervisor owns both
+# native locks through mutation and fresh local Symfony/DB verification.
+# Neither the mutation command nor the transport can clear the marker.
+APP_ENV=prod APP_DEBUG=0 "$php_bin" "$adapter" "$target" "$revision" "$runtime_user" -- \
+    bash -c "$(declare -f mutate_release)"$'\n''mutate_release "$@"' native-delivery \
+    "$revision" "$health_url" "$php_bin" "${runtime_user:--}"
 rm -- "$pending"
+printf '%s\n' "Backend revision $revision delivered and internally verified; technical maintenance released."
