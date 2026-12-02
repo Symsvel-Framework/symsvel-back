@@ -31,3 +31,9 @@ Do not mutate code or dependencies before the gate is visible and existing write
 Retain exact revision/journal and checkpoint after failure. Clear technical state only after actual delivery verification; native 503 is not a Symfony liveness check. Never clear functional state on CD success. Follow ADR 0009, 0011 and 0012. No Choralys deployment or stable promotion during this work.
 
 Qualification: first lot native read and HTTP/CORS contract only; then writer/concurrency/draining, liveness/recovery, normal API contract, Settings/ACLs, three interfaces, remove mandatory hook, assisted delivery subject to hosting capabilities, bilingual public docs. Linux/Windows tests and real Apache/Nginx/IIS and non-SSH CT before claiming support. Lot 1 is not a complete delivery system.
+
+## Lot 2 / Second lot
+
+FR : le verrou partagé est tenu par le front controller après Setup, avant Composer, jusqu'à la fin PHP. Le fichier permanent maintenance-requests.lock est distinct du marqueur et du verrou de transition Tooling. Le test interprocessus couvre le drainage et les handlers de shutdown. Le verrou exclusif côté Tooling et les tests SAPI réels restent nécessaires avant de remplacer le hook CD.
+
+EN: the front controller holds the shared request lock after Setup and before Composer until PHP termination. The persistent maintenance-requests.lock file is separate from the marker and Tooling transition lock. Interprocess tests cover draining and shutdown handlers. Tooling exclusive locking and real SAPI tests are required before replacing the CD hook.

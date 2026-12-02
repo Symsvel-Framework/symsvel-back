@@ -12,6 +12,54 @@ final class TechnicalMaintenance
 {
     public const HEADER = 'X-SymSvel-Maintenance';
 
+    /** @var resource|null Retained until PHP finishes the request, including shutdown handlers. */
+    private static $requestLock = null;
+
+    /**
+     * Hold a shared lock before runtime loading. Recheck the marker after
+     * acquisition to close the race between the first check and the lock.
+     * Symfony Runtime can include the front controller more than once.
+     */
+    public static function admit(string $workspace): bool
+    {
+        if (is_resource(self::$requestLock)) {
+            return true;
+        }
+        if (self::active($workspace)) {
+            return false;
+        }
+        $directory = $workspace.'/.symsvel';
+        $path = $directory.'/maintenance-requests.lock';
+        if (!is_dir($directory) || is_link($directory) || is_link($path)
+            || (file_exists($path) && !is_file($path))) {
+            return false;
+        }
+        // Open an existing inode read-only; only its first creator needs
+        // directory write access. Never unlink or truncate this lock file.
+        $lock = @fopen($path, 'rb');
+        if ($lock === false && !file_exists($path) && !is_link($path)) {
+            $lock = @fopen($path, 'x+b');
+            if ($lock === false) {
+                $lock = @fopen($path, 'rb');
+            }
+        }
+        if ($lock === false) {
+            return false;
+        }
+        if (!flock($lock, LOCK_SH | LOCK_NB) || self::active($workspace)) {
+            fclose($lock);
+            return false;
+        }
+        self::$requestLock = $lock;
+
+        return true;
+    }
+
+    public static function admitted(): bool
+    {
+        return is_resource(self::$requestLock);
+    }
+
     public static function active(string $workspace): bool
     {
         $directory = $workspace.'/.symsvel';

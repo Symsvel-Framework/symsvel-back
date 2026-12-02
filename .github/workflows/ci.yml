@@ -29,6 +29,8 @@ jobs:
           tools: composer:v2
       - name: Verify native maintenance contract without Composer
         run: php tests/Fixtures/Deployment/check-native-maintenance.php
+      - name: Verify native request draining
+        run: php tests/Fixtures/Deployment/check-request-drain.php
       - name: Verify backend deployment contract
         run: bash tests/Fixtures/Deployment/check-backend-deploy.sh
       - name: Lint native setup bootstrap
@@ -228,3 +230,19 @@ jobs:
           GIT_TERMINAL_PROMPT: '0'
           COMPOSER_NO_INTERACTION: '1'
         run: python tests/Fixtures/Windows/check-dev-installation.py .symcli-ci/bin/symsvel "$env:RUNNER_TEMP/symsvel full CT"
+
+  native-maintenance-platforms:
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+      - run: php tests/Fixtures/Deployment/check-native-maintenance.php
+      - run: php tests/Fixtures/Deployment/check-request-drain.php
