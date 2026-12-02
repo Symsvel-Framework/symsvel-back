@@ -60,7 +60,7 @@ function request(string $path, string $method = 'GET', ?array $payload = null, ?
 
 function contract(array $response, int $status, bool $maintenance, ?string $mode): void
 {
-    ensure($response['status'] === $status, 'Unexpected HTTP status '.$response['status'].' expected '.$status);
+    ensure($response['status'] === $status, 'Unexpected HTTP status '.$response['status'].' expected '.$status.'; code: '.($response['body']['error']['code'] ?? 'none'));
     ensure(array_key_first($response['body']) === 'maintenance' && $response['body']['maintenance'] === $maintenance, 'Incorrect JSON maintenance field');
     $headers = $response['headers'];
     ensure(($headers['x-symsvel-maintenance'] ?? null) === ($maintenance ? 'true' : 'false'), 'Missing maintenance header');

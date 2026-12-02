@@ -48,6 +48,8 @@ printf '{"schema":1,"status":"running"}\n' > ../.symsvel/setup.json
 php bin/console doctrine:migrations:execute 'DoctrineMigrations\Version20000000000000' --up --no-interaction
 php bin/console symsvel:module:migrations:compile --source=composer --workspace="$workspace" --execute --setup-initial --no-interaction
 php bin/console symsvel:settings:sync --no-interaction
+# Diagnose provider registration and synchronization before HTTP startup.
+php -r '$db = new PDO("sqlite:var/qualification.sqlite"); $row = $db->query("SELECT value FROM symsvel_settings WHERE setting_key = '\''settings.maintenance'\''")->fetch(PDO::FETCH_ASSOC); if ($row === false || $row["value"] !== "0") { fwrite(STDERR, "Native maintenance default was not synchronized.\n"); exit(1); }'
 printf '{"schema":1,"status":"database_ready"}\n' > ../.symsvel/setup.json
 printf '%s' '{"email":"dev@qualification.test","password":"Qualification-Only-2026!","language":"en"}' | php bin/console symsvel:admins:bootstrap:stdin --no-interaction
 php bin/console symsvel:admins:bootstrap:verify --no-interaction

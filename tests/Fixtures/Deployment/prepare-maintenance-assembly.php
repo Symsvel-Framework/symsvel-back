@@ -10,7 +10,7 @@ $manifest = json_decode((string) file_get_contents($target.'/composer.json'), tr
 $pins = [
     'core' => [$argv[2] ?? '', 'db417c3bbf0611e23eedaf4a048c514bca15017d'],
     'tooling' => [$argv[3] ?? '', '5e554fa8723ba31bfb35baf49f3670eabc685c02'],
-    'module-settings' => [$argv[4] ?? '', '27d1f4cb1cd2fd67d0c9d087a5b8e5d812269731'],
+    'module-settings' => [$argv[4] ?? '', '68f9da5327eab442220ecdc92ef40f9d55a380ef'],
 ];
 foreach ($pins as $slug => [$source, $sha]) {
     $source = realpath($source);

@@ -278,7 +278,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-settings
-          ref: 27d1f4cb1cd2fd67d0c9d087a5b8e5d812269731
+          ref: 68f9da5327eab442220ecdc92ef40f9d55a380ef
           path: .symmaintenance-module-settings
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
