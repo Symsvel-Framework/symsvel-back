@@ -47,3 +47,7 @@ EN: the optional SSH transport invokes installed Tooling supervision without a m
 FR : qualification conjointe des révisions exactes Core/Settings/Tooling avec Back et les modules BO natifs sur SQLite ; HTTP réel et readiness prod. Les CT des SAPI d'hébergement et interfaces déployées restent nécessaires.
 
 EN: joint qualification of exact Core/Settings/Tooling revisions with Back and native BO modules on SQLite; real HTTP and prod readiness. Hosting SAPI and deployed UI CT remain required.
+
+FR : intégration dev coordonnée ; les tests de qualification suivent désormais les sources dev, en conservant la vérification des SHA et des chemins Composer. Les versions stables restent inchangées avant CT.
+
+EN: coordinated dev integration; qualification follows dev sources while retaining SHA and Composer path checks. Stable versions remain unchanged before CT.

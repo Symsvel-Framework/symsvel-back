@@ -35,7 +35,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-tooling
-          ref: 5e554fa8723ba31bfb35baf49f3670eabc685c02
+          ref: dev
           path: .symtooling-delivery-ci
           persist-credentials: false
       - name: Verify backend deployment contract
@@ -257,7 +257,7 @@ jobs:
       - run: php tests/Fixtures/Deployment/check-request-drain.php
 
   assembled-maintenance:
-    # Exact feature sources, without changing production Composer constraints.
+    # Integrated dev sources, without changing production Composer constraints.
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -266,19 +266,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-core
-          ref: db417c3bbf0611e23eedaf4a048c514bca15017d
+          ref: dev
           path: .symmaintenance-core
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-tooling
-          ref: 5e554fa8723ba31bfb35baf49f3670eabc685c02
+          ref: dev
           path: .symmaintenance-tooling
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-settings
-          ref: 68f9da5327eab442220ecdc92ef40f9d55a380ef
+          ref: dev
           path: .symmaintenance-module-settings
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
@@ -287,7 +287,7 @@ jobs:
           extensions: ctype, iconv, intl, pdo_sqlite, sodium, curl
           coverage: none
           tools: composer:v2
-      - name: Qualify exact maintenance revisions with real HTTP and SQLite
+      - name: Qualify integrated dev maintenance with real HTTP and SQLite
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}
         run: |

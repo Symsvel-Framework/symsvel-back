@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exact feature revisions, real native modules, disposable database and HTTP.
+# Integrated dev revisions, real native modules, disposable database and HTTP.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 [[ $# == 3 ]] || exit 1
@@ -27,6 +27,8 @@ for pair in "core:$core" "tooling:$tooling" "module-settings:$settings"; do
     package="${pair%%:*}"; source="${pair#*:}"
     test -L "$target/vendor/symsvel-framework/$package"
     test "$(realpath "$target/vendor/symsvel-framework/$package")" = "$source"
+    expected="$(git -C "$source" rev-parse HEAD)"
+    php -r '$lock = json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR); $packages = array_column(array_merge($lock["packages"], $lock["packages-dev"]), null, "name"); $dist = $packages["symsvel-framework/".$argv[2]]["dist"] ?? []; if (($dist["type"] ?? null) !== "path" || ($dist["reference"] ?? null) !== $argv[3]) { throw new RuntimeException("Unexpected locked qualification source ".$argv[2]); }' "$target/composer.lock" "$package" "$expected"
 done
 cd "$target"
 php scripts/symsvel-module-precache.php

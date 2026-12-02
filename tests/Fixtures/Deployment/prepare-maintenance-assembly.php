@@ -7,27 +7,28 @@ if ($target === false || is_file($target.'/composer.lock') || is_dir($target.'/v
     throw new RuntimeException('Fresh isolated native Back fixture required.');
 }
 $manifest = json_decode((string) file_get_contents($target.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
-$pins = [
-    'core' => [$argv[2] ?? '', 'db417c3bbf0611e23eedaf4a048c514bca15017d'],
-    'tooling' => [$argv[3] ?? '', '5e554fa8723ba31bfb35baf49f3670eabc685c02'],
-    'module-settings' => [$argv[4] ?? '', '68f9da5327eab442220ecdc92ef40f9d55a380ef'],
+$sources = [
+    'core' => $argv[2] ?? '',
+    'tooling' => $argv[3] ?? '',
+    'module-settings' => $argv[4] ?? '',
 ];
-foreach ($pins as $slug => [$source, $sha]) {
+foreach ($sources as $slug => $source) {
     $source = realpath($source);
     if ($source === false || !is_file($source.'/composer.json')) {
-        throw new RuntimeException('Missing pinned source '.$slug);
+        throw new RuntimeException('Missing qualification source '.$slug);
     }
     $process = proc_open(['git', '-C', $source, 'rev-parse', 'HEAD'], [0 => STDIN, 1 => ['pipe', 'w'], 2 => STDERR], $pipes);
-    if (!is_resource($process)) throw new RuntimeException('Unable to verify pinned revision.');
+    if (!is_resource($process)) throw new RuntimeException('Unable to verify source revision.');
     $actual = trim(stream_get_contents($pipes[1]));
     fclose($pipes[1]);
-    if (proc_close($process) !== 0 || $actual !== $sha) {
+    if (proc_close($process) !== 0 || !preg_match('/^[a-f0-9]{40}$/D', $actual)) {
         throw new RuntimeException('Unexpected source revision '.$slug);
     }
+    echo $slug.' dev '.$actual."\n";
     $package = 'symsvel-framework/'.$slug;
     array_unshift($manifest['repositories'], [
         'type' => 'path', 'url' => $source,
-        'options' => ['symlink' => true, 'versions' => [$package => 'dev-dev']],
+        'options' => ['symlink' => true, 'reference' => 'auto', 'versions' => [$package => 'dev-dev']],
     ]);
 }
 // Match the existing isolated native module qualification.
