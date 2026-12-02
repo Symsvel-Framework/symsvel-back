@@ -4,6 +4,7 @@ nelmio_cors:
         allow_origin: ['%env(SYMSVEL_CORS_ALLOW_ORIGIN)%']
         allow_methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
         allow_headers: ['Content-Type', 'Authorization']
+        expose_headers: ['X-SymSvel-Maintenance', 'X-SymSvel-Maintenance-Mode']
         max_age: 3600
         allow_credentials: false
     paths:

@@ -37,9 +37,11 @@ try {
     $server = ['REQUEST_METHOD' => 'GET', 'HTTP_ORIGIN' => 'https://app.example.test'];
     $response = TechnicalMaintenance::response($backend, '/api/orders', $server);
     check($response['status'] === 503, 'Maintenance returns 503');
-    check(json_decode($response['body'], true, 8, JSON_THROW_ON_ERROR) === ['maintenance' => true, 'error' => ['code' => 'maintenance']], 'Machine-readable maintenance contract');
+    check(json_decode($response['body'], true, 8, JSON_THROW_ON_ERROR) === ['maintenance' => true, 'maintenance_mode' => 'technical', 'error' => ['code' => 'maintenance']], 'Machine-readable maintenance contract');
     check($response['headers']['Cache-Control'] === 'no-store', 'Maintenance must not be cached');
     check($response['headers']['X-SymSvel-Maintenance'] === 'true', 'Maintenance header');
+    check($response['headers']['X-SymSvel-Maintenance-Mode'] === 'technical', 'Technical maintenance mode');
+    check($response['headers']['Access-Control-Expose-Headers'] === 'X-SymSvel-Maintenance, X-SymSvel-Maintenance-Mode', 'Browser can read both maintenance headers');
     check($response['headers']['Access-Control-Allow-Origin'] === $server['HTTP_ORIGIN'], 'Exact configured origin');
     check(!isset($response['headers']['Access-Control-Allow-Credentials']), 'Business APIs never permit credentials');
     foreach (['https://evil.example.test', 'https://app.example.test.evil.test', 'null', 'http://app.example.test'] as $origin) {

@@ -11,6 +11,7 @@ namespace App\Maintenance;
 final class TechnicalMaintenance
 {
     public const HEADER = 'X-SymSvel-Maintenance';
+    public const MODE_HEADER = 'X-SymSvel-Maintenance-Mode';
 
     /** @var resource|null Retained until PHP finishes the request, including shutdown handlers. */
     private static $requestLock = null;
@@ -143,6 +144,7 @@ final class TechnicalMaintenance
             'Cache-Control' => 'no-store',
             'Content-Type' => 'application/json; charset=UTF-8',
             self::HEADER => 'true',
+            self::MODE_HEADER => 'technical',
             'Vary' => 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers',
         ];
         $api = preg_match('~^/(?:api|apibo|apiopen)(?:/|$)~D', $path) === 1;
@@ -151,7 +153,7 @@ final class TechnicalMaintenance
             $methods = $browserAuth ? ['POST', 'OPTIONS'] : ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
             $allowedHeaders = $browserAuth ? ['content-type'] : ['content-type', 'authorization'];
             $headers['Access-Control-Allow-Origin'] = $origin;
-            $headers['Access-Control-Expose-Headers'] = self::HEADER;
+            $headers['Access-Control-Expose-Headers'] = self::HEADER.', '.self::MODE_HEADER;
             if ($browserAuth) {
                 $headers['Access-Control-Allow-Credentials'] = 'true';
             }
@@ -176,7 +178,7 @@ final class TechnicalMaintenance
         return [
             'status' => 503,
             'headers' => $headers,
-            'body' => $method === 'HEAD' ? '' : '{"maintenance":true,"error":{"code":"maintenance"}}',
+            'body' => $method === 'HEAD' ? '' : '{"maintenance":true,"maintenance_mode":"technical","error":{"code":"maintenance"}}',
         ];
     }
 
