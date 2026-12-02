@@ -43,3 +43,7 @@ EN: the front controller holds the shared request lock after Setup and before Co
 FR : le transport SSH optionnel invoque le superviseur Tooling installé, sans hook serveur obligatoire. Preuve HTTP 503 technique avant mutation ; la sonde interne Symfony/BDD et le SHA sont vérifiés sous verrou avant libération. Les modifications du bootstrap natif lui-même sont refusées par cette livraison sur place : installer et qualifier une baseline séparément. Préqualifier les workers, permissions, cache opcode, SAPI et interruptions (processus orphelins). Le CT conjoint reste nécessaire.
 
 EN: the optional SSH transport invokes installed Tooling supervision without a mandatory server hook. Confirm technical HTTP 503 before mutation; internal Symfony/DB readiness and SHA are verified under lock before release. In-place delivery refuses changes to the native bootstrap itself: install and qualify a separate baseline. Qualify workers, permissions, opcode cache, SAPI and interruption/orphan handling first. Joint CT remains required.
+
+FR : qualification conjointe des révisions exactes Core/Settings/Tooling avec Back et les modules BO natifs sur SQLite ; HTTP réel et readiness prod. Les CT des SAPI d'hébergement et interfaces déployées restent nécessaires.
+
+EN: joint qualification of exact Core/Settings/Tooling revisions with Back and native BO modules on SQLite; real HTTP and prod readiness. Hosting SAPI and deployed UI CT remain required.
