@@ -1,0 +1,22 @@
+# Include inside the existing Back server block; replace the absolute path.
+location = /media { return 404; }
+location ^~ /media/ {
+    alias /srv/symsvel/project/storage/public/;
+    autoindex off;
+    disable_symlinks on;
+    # Return only; no rewrite, PHP handler or application fallback.
+    if ($uri ~ "\.\.") { return 404; }
+    if ($uri !~ "^/media/([a-zA-Z0-9][a-zA-Z0-9._-]{0,127}/)*[a-zA-Z0-9][a-zA-Z0-9._-]*\.(jpg|jpeg|png|gif|webp|avif|pdf|txt)$") { return 404; }
+    limit_except GET { deny all; }
+    types {
+        image/jpeg jpg jpeg;
+        image/png png;
+        image/gif gif;
+        image/webp webp;
+        image/avif avif;
+        application/pdf pdf;
+        text/plain txt;
+    }
+    default_type application/octet-stream;
+    add_header X-Content-Type-Options nosniff always;
+}

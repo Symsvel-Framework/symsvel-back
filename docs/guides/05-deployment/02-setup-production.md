@@ -63,3 +63,9 @@ EN: the activated backend stub replaces only the initial clone and locked Compos
 FR : le stub CD prend aussi en charge la livraison d'un backend déjà initialisé, sans réinstaller les modules ni relancer le Setup. Voir [le contrat de livraison et de reprise](03-livraison.md).
 
 EN: the stub also supports incremental delivery of an initialized backend, without module installation or Setup replay. See the [deployment and recovery contract](03-livraison.md).
+
+## Médias publics / Public media (Documents)
+
+FR : lorsque Documents est installé, renseignez facultativement une URL HTTPS publique dans le Setup. Si elle reste vide, exposez uniquement le dossier public du stockage persistant via /media/ sur l'origine Back. Sur Nginx, adaptez [cet exemple de configuration](../../examples/nginx-documents.conf.example) à votre serveur ; le Setup ne modifie pas vos vhosts. Vérifiez le service statique, l'absence de listing et d'exécution de scripts, le MIME, les permissions et l'impossibilité d'atteindre les fichiers privés avant de publier le site. Une URL dédiée demande les mêmes garanties. Voir [le contrat Setup](../../projets/setup.md) pour les limites de qualification.
+
+EN: when Documents is installed, optionally enter a public HTTPS URL in Setup. When blank, expose only the persistent storage's public directory via /media/ on the Back origin. On Nginx, adapt [this configuration example](../../examples/nginx-documents.conf.example) to your server; Setup does not modify virtual hosts. Verify static serving, no listing or script execution, MIME, permissions and denial of private-file access before publishing the site. A dedicated URL requires equivalent guarantees. See [the Setup contract](../../projets/setup.md) for qualification limits.

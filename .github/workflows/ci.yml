@@ -328,3 +328,10 @@ jobs:
       - name: Qualify native Setup with actual Documents and Tooling sources
         run: |
           vendor/bin/phpunit --bootstrap tests/Fixtures/documents-setup-bootstrap.php tests/Setup/DocumentStorageSetupTest.php --display-skipped --fail-on-skipped
+      - name: Qualify direct public media serving with Nginx
+        run: |
+          if ! command -v nginx >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y nginx
+          fi
+          bash tests/Fixtures/Deployment/check-documents-public-http.sh
