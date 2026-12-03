@@ -13,8 +13,19 @@ if [[ -n "$documents" ]]; then extra_sources+=("$documents"); fi
 workspace="$(mktemp -d)"
 target="$workspace/backend"
 server_pid=''
+control_transferred=false
 cleanup() {
     if [[ -n "$server_pid" ]]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
+    if [[ "$control_transferred" == true ]]; then
+        # Restore only ownership of this disposable fixture for cleanup.
+        sudo -n chown "$(id -u):$(id -g)" "$workspace/.symsvel" \
+            "$workspace/.symsvel/setup.json" "$workspace/.symsvel/maintenance-state.lock" \
+            "$workspace/.symsvel/maintenance-requests.lock" "$target/.git"
+        # A failed scenario may leave a fixture-only pending release.
+        if sudo -n test -f "$target/.git/symsvel-deploy.pending"; then
+            sudo -n rm -- "$target/.git/symsvel-deploy.pending"
+        fi
+    fi
     rm -rf -- "$workspace"
 }
 trap cleanup EXIT
@@ -87,7 +98,26 @@ if ! php "$root/tests/Fixtures/Deployment/check-assembled-maintenance.php" "$tar
     exit 1
 fi
 if [[ -n "$documents" ]]; then
-    if ! php "$root/tests/Fixtures/Deployment/check-assembled-documents.php" "$target"; then
+    # Actual distinct Linux identities only in this isolated CI checkout.
+    # Runner remains the PHP/Console/document owner; the other account owns
+    # the native delivery locks and a synthetic pending-release directory.
+    [[ "$GITHUB_ACTIONS" == true && "$(uname -s)" == Linux && "$(id -u)" != 0 ]]
+    deploy_owner=www-data
+    [[ "$(id -u)" != "$(id -u "$deploy_owner")" ]]
+    [[ -d "$workspace/.symsvel" && ! -L "$workspace/.symsvel" ]]
+    [[ ! -e "$target/.git" && ! -L "$target/.git" ]]
+    for name in setup.json maintenance-state.lock maintenance-requests.lock; do
+        [[ -f "$workspace/.symsvel/$name" && ! -L "$workspace/.symsvel/$name" ]]
+    done
+    mkdir "$target/.git"
+    chmod 0711 "$workspace" "$target/.git"
+    chmod 0755 "$workspace/.symsvel"
+    chmod 0644 "$workspace/.symsvel/setup.json" "$workspace/.symsvel/maintenance-state.lock" "$workspace/.symsvel/maintenance-requests.lock"
+    control_transferred=true
+    sudo -n chown "$deploy_owner:$(id -gn "$deploy_owner")" \
+        "$workspace/.symsvel" "$workspace/.symsvel/setup.json" \
+        "$workspace/.symsvel/maintenance-state.lock" "$workspace/.symsvel/maintenance-requests.lock" "$target/.git"
+    if ! php "$root/tests/Fixtures/Deployment/check-assembled-documents.php" "$target" "$deploy_owner"; then
         printf '%s\n' '::group::HTTP diagnostics after Documents qualification failure'
         tail -n 120 "$workspace/http.log" >&2
         printf '%s\n' '::endgroup::'
