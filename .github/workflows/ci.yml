@@ -295,3 +295,48 @@ jobs:
           export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
           command -v sqlite3
           bash tests/Fixtures/Deployment/qualify-native-maintenance.sh .symmaintenance-core .symmaintenance-tooling .symmaintenance-module-settings
+
+  assembled-mails:
+    # Reuse the module-owned HTTP fixture against the integrated dev channel.
+    if: github.event_name != 'schedule' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-mails
+          ref: dev
+          path: .symmails-mails
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-auth
+          ref: dev
+          path: .symmails-auth
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-users
+          ref: dev
+          path: .symmails-users
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-settings
+          ref: dev
+          path: .symmails-settings
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, ctype, iconv, intl, sodium, curl, openssl, dom, mbstring
+          coverage: none
+          tools: composer:v2
+      - name: Qualify integrated native Mails with real HTTP and SQLite
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          bash .symmails-mails/back/tests/Fixtures/Assembly/qualify.sh "$GITHUB_WORKSPACE" .symmails-auth .symmails-users .symmails-settings
