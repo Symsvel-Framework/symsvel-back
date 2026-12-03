@@ -65,7 +65,11 @@ describe('Real cross-origin Documents Back and BO in Chromium', () => {
         async function login(which: Actor) {
             await logoutBo();
             actor = which;
-            expect(await loginBo('fixture@example.test', 'fixture-password')).toEqual({ context: 'bo', id: actors[which].id });
+            // The real Back adds its native maintenance field to the identity.
+            // Keep checking the exact actor and context, including open state.
+            expect(await loginBo('fixture@example.test', 'fixture-password')).toEqual({
+                maintenance: false, context: 'bo', id: actors[which].id
+            });
         }
         await login('owner');
         calls.length = 0;
