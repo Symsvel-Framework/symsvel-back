@@ -15,6 +15,14 @@ foreach ($native as $bundle) {
 foreach ([\SymSvel\Module\Settings\SettingsBundle::class, \SymSvel\Module\Auth\AuthBundle::class, \SymSvel\Module\Admins\AdminsBundle::class] as $required) {
     if (!in_array($required, $native, true)) throw new RuntimeException('Missing native bundle '.$required);
 }
+if (is_file($root.'/vendor/symsvel-framework/module-documents/composer.json')) {
+    if (!in_array(\SymSvel\Module\Documents\DocumentsBundle::class, $native, true)) {
+        throw new RuntimeException('Missing native Documents bundle.');
+    }
+    if (file_exists($root.'/config/routes/documents.yaml')) {
+        throw new RuntimeException('Documents must not publish a generic route import.');
+    }
+}
 file_put_contents($root.'/config/bundles.php', "<?php\n\nreturn ".var_export($bundles, true).";\n");
 
 // Flex is disabled in this isolated workspace. Use the actual declared imports

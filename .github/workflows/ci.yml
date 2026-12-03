@@ -298,7 +298,7 @@ jobs:
 
   assembled-mails:
     # Reuse the module-owned HTTP fixture against the integrated dev channel.
-    if: github.event_name != 'schedule' && github.ref == 'refs/heads/dev'
+    if: github.event_name != 'schedule' && (github.ref == 'refs/heads/dev' || github.base_ref == 'dev')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -340,3 +340,80 @@ jobs:
           set -euo pipefail
           export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
           bash .symmails-mails/back/tests/Fixtures/Assembly/qualify.sh "$GITHUB_WORKSPACE" .symmails-auth .symmails-users .symmails-settings
+
+  documents-setup:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-tooling
+          ref: 6e85302d28370fb3dbb3a48aa3c159b8d3af41d9
+          path: .symdocuments-tooling
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-documents
+          ref: 5319a1fcba3ff273464eefdfbcac87a69c68eac2
+          path: .symdocuments-module
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, pdo_sqlite, sodium
+          coverage: none
+          tools: composer:v2
+      - name: Install locked dependencies
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          composer config --global github-oauth.github.com "$SYMSVEL_READ_TOKEN"
+          composer install --no-interaction --prefer-dist --no-progress
+      - name: Qualify native Setup with actual Documents and Tooling sources
+        run: |
+          vendor/bin/phpunit --bootstrap tests/Fixtures/documents-setup-bootstrap.php tests/Setup/DocumentStorageSetupTest.php --display-skipped --fail-on-skipped
+      - name: Qualify direct public media serving with Nginx
+        run: |
+          if ! command -v nginx >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y nginx
+          fi
+          bash tests/Fixtures/Deployment/check-documents-public-http.sh
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-core
+          ref: dev
+          path: .symdocuments-core
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-settings
+          ref: dev
+          path: .symdocuments-settings
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-bo
+          ref: 06956fdfd3932fe2a03d6714349ff3bc0990c7a0
+          path: .symdocuments-bo
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: .symdocuments-bo/package-lock.json
+      - name: Prepare actual BO browser dependencies
+        working-directory: .symdocuments-bo
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Qualify assembled native Documents and recovery commands
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          command -v sqlite3
+          bash tests/Fixtures/Deployment/qualify-native-maintenance.sh .symdocuments-core .symdocuments-tooling .symdocuments-settings .symdocuments-module .symdocuments-bo

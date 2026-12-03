@@ -1,0 +1,5 @@
+setup.documents.title: 'Document storage'
+setup.documents.public_url: 'Public storage URL (optional)'
+setup.documents.help: 'Leave empty to use the Back origin with /media/. Otherwise specify the URL serving the public directory directly. Private files are never served through this URL.'
+setup.documents.incompatible_tooling: 'The installed Tooling version does not support document storage setup.'
+setup.documents.failed: 'Unable to prepare document storage. Check the server configuration and permissions.'

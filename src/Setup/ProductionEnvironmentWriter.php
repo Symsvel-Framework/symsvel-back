@@ -10,8 +10,9 @@ namespace App\Setup;
  */
 final class ProductionEnvironmentWriter
 {
-    public function write(string $backend, string $databaseUrl, string $domain, array $origins, string $name): void
+    public function write(string $backend, string $databaseUrl, string $domain, array $origins, string $name, array $storage = []): void
     {
+        DocumentStorageSetup::assertParameters($storage);
         $workspace = dirname($backend);
         $secrets = $workspace.'/secrets';
         if (is_link($secrets) || (file_exists($secrets) && !is_dir($secrets))) {
@@ -34,7 +35,9 @@ final class ProductionEnvironmentWriter
                 $secret = $matches[1];
             }
         }
+        $storagePattern = [] === $storage ? null : '/^\s*(?:STORAGE_ROOT|STORAGE_PUBLIC_URL)\s*=/';
         $lines = array_values(array_filter($lines, static fn (string $line): bool =>
+            ($storagePattern === null || preg_match($storagePattern, $line) !== 1) &&
             preg_match('/^\s*(?:APP_ENV|APP_DEBUG|APP_SECRET|DATABASE_URL|SYMSVEL_PROJECT_NAME_B64|SYMSVEL_CORS_ALLOW_ORIGIN|SYMSVEL_BO_DOMAIN|SYMSVEL_(?:BACK|BO|APP|FRONT)_ORIGIN)\s*=/', $line) !== 1
             && $line !== ''
         ));
@@ -44,9 +47,11 @@ final class ProductionEnvironmentWriter
             'APP_SECRET' => $secret ?? bin2hex(random_bytes(32)),
             'DATABASE_URL' => $databaseUrl,
             'SYMSVEL_PROJECT_NAME_B64' => base64_encode(trim($name)),
-        ] + (new ProjectUrlMapping())->environment($origins, $domain);
+        ] + (new ProjectUrlMapping())->environment($origins, $domain) + $storage;
         foreach ($values as $key => $value) {
-            $lines[] = $key.'='.json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            $lines[] = $key.'='.(array_key_exists($key, $storage)
+                ? DocumentStorageSetup::encode($key, $value)
+                : json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
         }
         $contents = implode("\n", $lines)."\n";
         $this->publish($secrets.'/.env', $contents);
