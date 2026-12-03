@@ -52,7 +52,9 @@ SYMSVEL_CORS_ALLOW_ORIGIN='^https://(bo|app|front)\.qualification\.test$'
 ENV
 if [[ -n "$documents" ]]; then
     # Setup's actual provisioner owns the volume. Publish only test paths.
-    php -r 'require "vendor/autoload.php"; $result=(new \SymSvel\Tooling\Installation\DocumentStorageProvisioner())->prepareEnvironment(getcwd(), "", false); foreach ($result as $key=>$value) { echo $key."=".json_encode($value, JSON_THROW_ON_ERROR).PHP_EOL; }' >> .env.local
+    php -r 'require "vendor/autoload.php"; $result=\App\Setup\DocumentStorageSetup::prepare(getcwd(), "", false); \App\Setup\DocumentStorageSetup::assertParameters($result); foreach ($result as $key=>$value) { echo $key."=".\App\Setup\DocumentStorageSetup::encode($key, $value).PHP_EOL; }' >> .env.local
+    # Verify the exact values using the runtime parser before booting Symfony.
+    php -r 'require "vendor/autoload.php"; $values=(new \Symfony\Component\Dotenv\Dotenv())->parse(file_get_contents(".env.local")); if (($values["STORAGE_ROOT"] ?? null) !== dirname(getcwd())."/storage" || ($values["STORAGE_PUBLIC_URL"] ?? null) !== "" || !is_dir($values["STORAGE_ROOT"])) { throw new RuntimeException("Documents fixture: dotenv storage configuration mismatch."); }'
     printf '%s\n' 'SYMSVEL_BACK_ORIGIN="http://127.0.0.1:18766"' >> .env.local
     # Test-only public alias to resolve the actual production service.
     cat >> config/services.yaml <<'YAML'
@@ -86,7 +88,10 @@ if ! php "$root/tests/Fixtures/Deployment/check-assembled-maintenance.php" "$tar
 fi
 if [[ -n "$documents" ]]; then
     if ! php "$root/tests/Fixtures/Deployment/check-assembled-documents.php" "$target"; then
+        printf '%s\n' '::group::HTTP diagnostics after Documents qualification failure'
         tail -n 120 "$workspace/http.log" >&2
+        printf '%s\n' '::endgroup::'
+        printf '%s\n' '::error::Assembled Documents qualification failed. See the PHP exception immediately before the HTTP diagnostics group.'
         exit 1
     fi
 fi

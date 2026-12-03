@@ -20,6 +20,10 @@ if ($backend === false || !is_link($backend.'/vendor/symsvel-framework/module-do
 require $backend.'/vendor/autoload.php';
 (new Dotenv())->bootEnv($backend.'/.env');
 $workspace = dirname($backend);
+if (($_ENV['STORAGE_ROOT'] ?? $_SERVER['STORAGE_ROOT'] ?? null) !== $workspace.'/storage'
+    || !is_dir($workspace.'/storage')) {
+    throw new RuntimeException('Documents fixture: runtime Dotenv did not load the expected absolute storage root.');
+}
 $marker = $workspace.'/.symsvel/maintenance.json';
 $kernel = new Kernel('prod', false);
 $kernel->boot();
