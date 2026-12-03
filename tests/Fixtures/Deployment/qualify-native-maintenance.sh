@@ -71,12 +71,14 @@ if [[ -n "$bo" ]]; then
     [[ "$GITHUB_ACTIONS" == true ]]
     php -r '$p=".env.local"; $s=file_get_contents($p); $s=preg_replace_callback("/^SYMSVEL_CORS_ALLOW_ORIGIN=.*$/m", static fn()=> "SYMSVEL_CORS_ALLOW_ORIGIN=".chr(39)."^(https://(bo|app|front)[.]qualification[.]test|http://(localhost|127[.]0[.]0[.]1):[0-9]+)$".chr(39), $s, 1, $count); if ($count!==1 || file_put_contents($p,$s)===false) exit(1);'
 fi
-if [[ -n "$documents" ]]; then
+if [[ -n "$documents" || -f vendor/symsvel-framework/module-documents/composer.json ]]; then
     # Setup's actual provisioner owns the volume. Publish only test paths.
     php -r 'require "vendor/autoload.php"; $result=\App\Setup\DocumentStorageSetup::prepare(getcwd(), "", false); \App\Setup\DocumentStorageSetup::assertParameters($result); foreach ($result as $key=>$value) { echo $key."=".\App\Setup\DocumentStorageSetup::encode($key, $value).PHP_EOL; }' >> .env.local
     # Verify the exact values using the runtime parser before booting Symfony.
     php -r 'require "vendor/autoload.php"; $values=(new \Symfony\Component\Dotenv\Dotenv())->parse(file_get_contents(".env.local")); if (($values["STORAGE_ROOT"] ?? null) !== dirname(getcwd())."/storage" || ($values["STORAGE_PUBLIC_URL"] ?? null) !== "" || !is_dir($values["STORAGE_ROOT"])) { throw new RuntimeException("Documents fixture: dotenv storage configuration mismatch."); }'
     printf '%s\n' 'SYMSVEL_BACK_ORIGIN="http://127.0.0.1:18766"' >> .env.local
+fi
+if [[ -n "$documents" ]]; then
     # Install the consuming business controller only in the disposable assembly.
     [[ "$GITHUB_ACTIONS" == true ]]
     test ! -e src/Controller/DocumentsBusinessController.php

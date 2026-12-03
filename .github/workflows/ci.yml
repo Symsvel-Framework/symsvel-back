@@ -298,7 +298,7 @@ jobs:
 
   assembled-mails:
     # Reuse the module-owned HTTP fixture against the integrated dev channel.
-    if: github.event_name != 'schedule' && github.ref == 'refs/heads/dev'
+    if: github.event_name != 'schedule' && (github.ref == 'refs/heads/dev' || github.base_ref == 'dev')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -349,13 +349,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-tooling
-          ref: a5aac2b719d1cc72fdd1aedfd3a5167c07d82e28
+          ref: 6e85302d28370fb3dbb3a48aa3c159b8d3af41d9
           path: .symdocuments-tooling
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-documents
-          ref: a78ec88b741b8940d37e3fbbe1b3f8677218370d
+          ref: 5319a1fcba3ff273464eefdfbcac87a69c68eac2
           path: .symdocuments-module
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
@@ -396,7 +396,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-bo
-          ref: 615e524d60b9d59dd5ab412c0751c83fa24d43e9
+          ref: 06956fdfd3932fe2a03d6714349ff3bc0990c7a0
           path: .symdocuments-bo
           persist-credentials: false
       - uses: actions/setup-node@v4
