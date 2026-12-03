@@ -67,6 +67,10 @@ if [[ -n "$documents" ]]; then
     # Verify the exact values using the runtime parser before booting Symfony.
     php -r 'require "vendor/autoload.php"; $values=(new \Symfony\Component\Dotenv\Dotenv())->parse(file_get_contents(".env.local")); if (($values["STORAGE_ROOT"] ?? null) !== dirname(getcwd())."/storage" || ($values["STORAGE_PUBLIC_URL"] ?? null) !== "" || !is_dir($values["STORAGE_ROOT"])) { throw new RuntimeException("Documents fixture: dotenv storage configuration mismatch."); }'
     printf '%s\n' 'SYMSVEL_BACK_ORIGIN="http://127.0.0.1:18766"' >> .env.local
+    # Install the consuming business controller only in the disposable assembly.
+    [[ "$GITHUB_ACTIONS" == true ]]
+    test ! -e src/Controller/DocumentsBusinessController.php
+    cp "$root/tests/Fixtures/Deployment/DocumentsBusinessController.php" src/Controller/DocumentsBusinessController.php
     # Test-only public alias to resolve the actual production service.
     cat >> config/services.yaml <<'YAML'
     symsvel.fixture.document_service:
@@ -122,6 +126,13 @@ if [[ -n "$documents" ]]; then
         tail -n 120 "$workspace/http.log" >&2
         printf '%s\n' '::endgroup::'
         printf '%s\n' '::error::Assembled Documents qualification failed. See the PHP exception immediately before the HTTP diagnostics group.'
+        exit 1
+    fi
+    if ! php "$root/tests/Fixtures/Deployment/check-documents-business-http.php" "$target"; then
+        printf '%s\n' '::group::HTTP diagnostics after business Documents qualification failure'
+        tail -n 120 "$workspace/http.log" >&2
+        printf '%s\n' '::endgroup::'
+        printf '%s\n' '::error::Business Documents HTTP qualification failed. See the PHP exception above.'
         exit 1
     fi
 fi
