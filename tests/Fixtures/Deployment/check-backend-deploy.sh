@@ -42,8 +42,44 @@ PHP
 chmod +x "$tmp/bin/composer" "$tmp/bin/php"
 export PATH="$tmp/bin:$PATH"
 
+# The persistent volume already exists beside the checkout. Compare structure,
+# permissions, file identity and bytes after every delivery attempt, including
+# rejected preflight, a failed HTTP gate, failed verification and exact resume.
+storage="$tmp/fresh/storage"
+mkdir -p "$storage/public/pages" "$storage/private/invoices/2026" "$storage/system/templates"
+chmod 0711 "$storage"
+chmod 0755 "$storage/public" "$storage/public/pages"
+chmod 0700 "$storage/private" "$storage/private/invoices" "$storage/private/invoices/2026" "$storage/system" "$storage/system/templates"
+printf 'public fixture\000bytes\n' > "$storage/public/pages/hero.webp"
+printf 'private fixture\000bytes\n' > "$storage/private/invoices/2026/invoice.pdf"
+printf 'internal fixture\000bytes\n' > "$storage/system/templates/mail.html"
+printf 'hidden recovery fixture\n' > "$storage/.documents-recovery-fixture"
+chmod 0644 "$storage/public/pages/hero.webp"
+chmod 0600 "$storage/private/invoices/2026/invoice.pdf" "$storage/system/templates/mail.html" "$storage/.documents-recovery-fixture"
+
+storage_manifest() (
+    set -euo pipefail
+    cd -- "$storage"
+    LC_ALL=C find . -printf '%P|%y|%m|%U|%G|%i|%l\n' | LC_ALL=C sort
+    LC_ALL=C find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum
+)
+storage_manifest > "$tmp/storage-before"
+assert_storage_unchanged() {
+    if ! storage_manifest > "$tmp/storage-after" || ! diff -u "$tmp/storage-before" "$tmp/storage-after"; then
+        printf '%s\n' 'Backend delivery modified persistent document storage.' >&2
+        exit 1
+    fi
+}
+
+deploy_checked() {
+    local status=0
+    bash "$script" "$@" || status=$?
+    assert_storage_unchanged
+    return "$status"
+}
+
 reject() {
-    if bash "$script" "$@" false "" https://api.example.com/api/health; then
+    if deploy_checked "$@" false "" https://api.example.com/api/health; then
         printf '%s\n' "Unexpected successful deployment: $*" >&2
         exit 1
     fi
@@ -60,7 +96,7 @@ test -z "$(find "$tmp/initialized/backend" -mindepth 1 -print -quit)"
 reject "$tmp/linked/backend" example/project "$revision"
 reject "$tmp/moved/backend" example/project 0000000000000000000000000000000000000000
 test ! -e "$tmp/moved/backend/composer-called"
-bash "$script" "$tmp/fresh/backend" example/project "$revision" false "" https://api.example.com/api/health
+deploy_checked "$tmp/fresh/backend" example/project "$revision" false "" https://api.example.com/api/health
 test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$revision"
 test -f "$tmp/fresh/backend/vendor/autoload_runtime.php"
 test -f "$tmp/fresh/backend/src/Setup/StandaloneSetup.php"
@@ -93,7 +129,8 @@ git -C "$tmp/source" commit -qm assembled
 next="$(git -C "$tmp/source" rev-parse HEAD)"
 mkdir -p "$tmp/fresh/.symsvel"
 printf '{"schema":1,"status":"completed"}' > "$tmp/fresh/.symsvel/setup.json"
-printf 'keep private env' > "$tmp/fresh/backend/.env.local"
+printf 'STORAGE_ROOT="%s"\nSTORAGE_PUBLIC_URL=""\nPRIVATE_FIXTURE="keep private env"\n' "$storage" > "$tmp/fresh/backend/.env.local"
+cp "$tmp/fresh/backend/.env.local" "$tmp/expected-env"
 rm "$tmp/fresh/backend/src/Setup/StandaloneSetup.php"
 rm "$tmp/fresh/backend/composer-called"
 touch "$tmp/fresh/.symsvel/maintenance-requests.lock"
@@ -139,9 +176,9 @@ chmod +x "$tmp/bin/composer" "$tmp/bin/php" "$tmp/bin/curl"
 export REAL_PHP="$real_php" CALLS="$tmp/update-calls"
 reject "$tmp/fresh/backend" example/project "$next"
 test ! -e "$CALLS"
-bash "$script" "$tmp/fresh/backend" example/project "$next" true "" https://api.fixture.test/api/health
+deploy_checked "$tmp/fresh/backend" example/project "$next" true "" https://api.fixture.test/api/health
 test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$next"
-test "$(cat "$tmp/fresh/backend/.env.local")" = 'keep private env'
+cmp "$tmp/expected-env" "$tmp/fresh/backend/.env.local"
 test "$(cat "$tmp/fresh/.symsvel/setup.json")" = '{"schema":1,"status":"completed"}'
 test ! -e "$tmp/fresh/backend/src/Setup/StandaloneSetup.php"
 grep -Fx 'install --prefer-dist --no-interaction --no-progress --no-scripts' "$CALLS"
@@ -152,7 +189,7 @@ test "$(tail -n 1 "$CALLS")" = verify
 test ! -e "$tmp/fresh/.symsvel/maintenance.json"
 # The native automatic path never invokes a server-specific hook. A failed
 # public gate proof prevents every mutation; failed readiness retains the SHA.
-if bash "$script" "$tmp/moved/backend" example/project "$next" auto "" https://api.fixture.test/api/health; then
+if deploy_checked "$tmp/moved/backend" example/project "$next" auto "" https://api.fixture.test/api/health; then
     exit 1
 fi
 printf 'second release\n' > "$tmp/source/release.txt"
@@ -160,7 +197,7 @@ git -C "$tmp/source" add release.txt
 git -C "$tmp/source" commit -qm 'second release'
 second="$(git -C "$tmp/source" rev-parse HEAD)"
 : > "$CALLS"
-if HEALTH_STATUS=200 bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health; then
+if HEALTH_STATUS=200 deploy_checked "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health; then
     exit 1
 fi
 test "$(cat "$CALLS")" = technical-gate
@@ -168,7 +205,7 @@ test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$next"
 test -f "$tmp/fresh/.symsvel/maintenance.json"
 test "$(cat "$tmp/fresh/backend/.git/symsvel-deploy.pending")" = "$second"
 : > "$CALLS"
-if FAIL_VERIFY=1 bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health; then
+if FAIL_VERIFY=1 deploy_checked "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health; then
     exit 1
 fi
 test "$(head -n 1 "$CALLS")" = technical-gate
@@ -178,34 +215,36 @@ test -f "$tmp/fresh/.symsvel/maintenance.json"
 printf 'third release\n' > "$tmp/source/release.txt"
 git -C "$tmp/source" commit -qam 'third release'
 third="$(git -C "$tmp/source" rev-parse HEAD)"
-if bash "$script" "$tmp/fresh/backend" example/project "$third" auto "" https://api.fixture.test/api/health; then
+if deploy_checked "$tmp/fresh/backend" example/project "$third" auto "" https://api.fixture.test/api/health; then
     exit 1
 fi
 test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$second"
-bash "$script" "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health
+deploy_checked "$tmp/fresh/backend" example/project "$second" auto "" https://api.fixture.test/api/health
 test "$(tail -n 1 "$CALLS")" = verify
 test ! -e "$tmp/fresh/.symsvel/maintenance.json"
 test ! -e "$tmp/fresh/backend/.git/symsvel-deploy.pending"
-bash "$script" "$tmp/fresh/backend" example/project "$third" auto "" https://api.fixture.test/api/health
+deploy_checked "$tmp/fresh/backend" example/project "$third" auto "" https://api.fixture.test/api/health
 next="$third"
 # The in-place native bootstrap itself must not be changed by this transport.
 printf '\n// changed native gate\n' >> "$tmp/source/src/Maintenance/TechnicalMaintenance.php"
 git -C "$tmp/source" commit -qam 'unsafe gate modification'
 gate_change="$(git -C "$tmp/source" rev-parse HEAD)"
-if bash "$script" "$tmp/fresh/backend" example/project "$gate_change" auto "" https://api.fixture.test/api/health; then
+if deploy_checked "$tmp/fresh/backend" example/project "$gate_change" auto "" https://api.fixture.test/api/health; then
     exit 1
 fi
 test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$next"
 test ! -e "$tmp/fresh/.symsvel/maintenance.json"
 git -C "$tmp/source" revert --no-edit "$gate_change"
 next="$(git -C "$tmp/source" rev-parse HEAD)"
-bash "$script" "$tmp/fresh/backend" example/project "$next" auto "" https://api.fixture.test/api/health
+deploy_checked "$tmp/fresh/backend" example/project "$next" auto "" https://api.fixture.test/api/health
 # An immutable migration cannot be rewritten in production.
 printf '<?php // changed\n' > "$tmp/source/migrations/Version20261201000001.php"
 git -C "$tmp/source" commit -qam 'unsafe migration modification'
 unsafe="$(git -C "$tmp/source" rev-parse HEAD)"
-if bash "$script" "$tmp/fresh/backend" example/project "$unsafe" true "" https://api.fixture.test/api/health; then
+if deploy_checked "$tmp/fresh/backend" example/project "$unsafe" true "" https://api.fixture.test/api/health; then
     exit 1
 fi
 test "$(git -C "$tmp/fresh/backend" rev-parse HEAD)" = "$next"
-printf '%s\n' "Backend incremental deployment fixture passed"
+cmp "$tmp/expected-env" "$tmp/fresh/backend/.env.local"
+assert_storage_unchanged
+printf '%s\n' "Backend incremental deployment fixture passed; persistent document storage unchanged"
