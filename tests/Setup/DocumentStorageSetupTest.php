@@ -89,7 +89,12 @@ final class DocumentStorageSetupTest extends TestCase
         $en = Yaml::parseFile($directory.'/documents_provision.en.yaml');
         $fr = Yaml::parseFile($directory.'/documents_provision.fr.yaml');
         self::assertSame(array_keys($en), array_keys($fr));
-        foreach (['documents.provision.probe_failed', 'documents.provision.probe_cleanup_failed'] as $key) {
+        foreach ([
+            'documents.provision.probe_failed',
+            'documents.provision.probe_cleanup_failed',
+            'documents.provision.identity_mismatch',
+            'documents.provision.unsafe_permissions',
+        ] as $key) {
             self::assertArrayHasKey($key, $en);
             self::assertArrayHasKey($key, $fr);
             self::assertNotSame('', trim($en[$key]));
@@ -131,6 +136,61 @@ final class DocumentStorageSetupTest extends TestCase
                 }
             }
         }
+    }
+
+    public function testUnsafePermissionsAreTranslatedWithoutRepairOrEnvironmentPublication(): void
+    {
+        if (!DocumentStorageSetup::available()) {
+            self::assertSame([], DocumentStorageSetup::prepare($this->backend, '', true));
+            return;
+        }
+        if ('Windows' === PHP_OS_FAMILY) {
+            // NTFS permission qualification is not a POSIX mode check.
+            self::assertTrue(DocumentStorageSetup::available());
+            return;
+        }
+
+        $root = (new DocumentStorageProvisioner())->provision($this->backend)['root'];
+        $protected = $root.'/private';
+        $original = fileperms($protected) & 0777;
+        file_put_contents($protected.'/keep.txt', 'preserved');
+        $previousLanguage = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? null;
+        $key = 'documents.provision.unsafe_permissions';
+        try {
+            chmod($protected, 0750);
+            clearstatcache(true, $protected);
+            foreach (['fr' => 'fr', 'en' => 'en', 'de' => 'en'] as $requested => $expected) {
+                $_SERVER['HTTP_ACCEPT_LANGUAGE'] = $requested;
+                foreach ([false, true] as $production) {
+                    try {
+                        DocumentStorageSetup::prepare($this->backend, '', $production);
+                        self::fail('Unsafe document permissions accepted.');
+                    } catch (\InvalidArgumentException $exception) {
+                        self::assertSame($key, $exception->getPrevious()?->getMessage());
+                        self::assertSame(DocumentStorageSetup::text($key, $expected), $exception->getMessage());
+                    }
+                    clearstatcache(true, $protected);
+                    self::assertSame(0750, fileperms($protected) & 0777);
+                    self::assertSame('preserved', file_get_contents($protected.'/keep.txt'));
+                    self::assertSame(['.', '..', 'private', 'public', 'system'], scandir($root));
+                    self::assertSame(['.', '..', 'keep.txt'], scandir($protected));
+                    self::assertSame(['.', '..'], scandir($root.'/public'));
+                    self::assertSame(['.', '..'], scandir($root.'/system'));
+                    self::assertFileDoesNotExist($this->backend.'/.env.local');
+                    self::assertFileDoesNotExist($this->workspace.'/secrets/.env');
+                }
+            }
+        } finally {
+            chmod($protected, $original);
+            if (null === $previousLanguage) {
+                unset($_SERVER['HTTP_ACCEPT_LANGUAGE']);
+            } else {
+                $_SERVER['HTTP_ACCEPT_LANGUAGE'] = $previousLanguage;
+            }
+        }
+
+        self::assertSame('', DocumentStorageSetup::prepare($this->backend, '', true)['STORAGE_PUBLIC_URL']);
+        self::assertSame('preserved', file_get_contents($protected.'/keep.txt'));
     }
 
     public function testRealToolingProvisioningWhenDocumentsIsInstalled(): void
