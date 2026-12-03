@@ -10,6 +10,7 @@ use App\Setup\StandaloneSetup;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\Yaml\Yaml;
+use SymSvel\Tooling\Installation\DocumentStorageProvisioner;
 
 final class DocumentStorageSetupTest extends TestCase
 {
@@ -75,6 +76,63 @@ final class DocumentStorageSetupTest extends TestCase
         self::assertSame($storage['STORAGE_ROOT'], $dotenv->parse((string) file_get_contents($path))['STORAGE_ROOT']);
     }
 
+    public function testNativeProvisioningDiagnosticsWhenDocumentsIsInstalled(): void
+    {
+        if (!DocumentStorageSetup::available()) {
+            self::assertSame([], DocumentStorageSetup::prepare($this->backend, [], false));
+            return;
+        }
+
+        $source = (new \ReflectionClass(DocumentStorageProvisioner::class))->getFileName();
+        self::assertIsString($source);
+        $directory = dirname($source, 3).'/translations';
+        $en = Yaml::parseFile($directory.'/documents_provision.en.yaml');
+        $fr = Yaml::parseFile($directory.'/documents_provision.fr.yaml');
+        self::assertSame(array_keys($en), array_keys($fr));
+        foreach (['documents.provision.probe_failed', 'documents.provision.probe_cleanup_failed'] as $key) {
+            self::assertArrayHasKey($key, $en);
+            self::assertArrayHasKey($key, $fr);
+            self::assertNotSame('', trim($en[$key]));
+            self::assertNotSame('', trim($fr[$key]));
+            self::assertSame($en[$key], DocumentStorageSetup::text($key, 'de'));
+            self::assertSame($fr[$key], DocumentStorageSetup::text($key, 'fr'));
+        }
+
+        // Real write denial on unprivileged POSIX runners. The production
+        // provisioner itself also exercises this scenario in Tooling QA.
+        if ('Windows' !== PHP_OS_FAMILY) {
+            $root = (new DocumentStorageProvisioner())->provision($this->backend)['root'];
+            $protected = $root.'/private';
+            chmod($protected, 0500);
+            clearstatcache(true, $protected);
+            $previous = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? null;
+            try {
+                if (!is_writable($protected)) {
+                    $_SERVER['HTTP_ACCEPT_LANGUAGE'] = 'fr';
+                    try {
+                        DocumentStorageSetup::prepare($this->backend, '', true);
+                        self::fail('Expected volume qualification to refuse publication.');
+                    } catch (\InvalidArgumentException $exception) {
+                        self::assertSame($fr['documents.provision.probe_failed'], $exception->getMessage());
+                        self::assertSame('documents.provision.probe_failed', $exception->getPrevious()?->getMessage());
+                    }
+                    self::assertFileDoesNotExist($this->backend.'/.env.local');
+                    self::assertSame(['.', '..', 'private', 'public', 'system'], scandir($root));
+                    foreach (['public', 'private', 'system'] as $space) {
+                        self::assertSame(['.', '..'], scandir($root.'/'.$space));
+                    }
+                }
+            } finally {
+                chmod($protected, 0700);
+                if (null === $previous) {
+                    unset($_SERVER['HTTP_ACCEPT_LANGUAGE']);
+                } else {
+                    $_SERVER['HTTP_ACCEPT_LANGUAGE'] = $previous;
+                }
+            }
+        }
+    }
+
     public function testRealToolingProvisioningWhenDocumentsIsInstalled(): void
     {
         if (!DocumentStorageSetup::available()) {
@@ -92,6 +150,8 @@ final class DocumentStorageSetupTest extends TestCase
         $local = DocumentStorageSetup::prepare($this->backend, '', false);
         self::assertSame('', $local['STORAGE_PUBLIC_URL']);
         self::assertSame('keep', file_get_contents($local['STORAGE_ROOT'].'/private/keep.txt'));
+        self::assertSame(['.', '..', 'private', 'public', 'system'], scandir($local['STORAGE_ROOT']));
+        self::assertSame(['.', '..', 'keep.txt'], scandir($local['STORAGE_ROOT'].'/private'));
         $this->expectException(\InvalidArgumentException::class);
         DocumentStorageSetup::prepare($this->backend, 'http://cdn.example.test', true);
     }

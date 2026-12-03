@@ -41,6 +41,8 @@ final class DocumentStorageSetup
                 'documents.provision.invalid_backend',
                 'documents.provision.unsafe_path',
                 'documents.provision.create_failed',
+                'documents.provision.probe_failed',
+                'documents.provision.probe_cleanup_failed',
             ], true)) {
                 $key = 'setup.documents.failed';
             }
