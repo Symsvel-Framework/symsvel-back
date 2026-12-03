@@ -9,7 +9,7 @@ Les modules natifs sont installés automatiquement par la CLI. Ils fournissent l
 | Roles | Rôles et protection des rôles système |
 | ACLs | Droits d'accès par rôle et fonctionnalité |
 | Settings | Paramètres du projet et des modules |
-| Mails | Envoi d'e-mails et choix du transport |
+| Mails | Envoi d'e-mails, choix du transport et personnalisation native des modèles et de l'apparence / Email delivery, transport selection and native template and appearance customization |
 | Languages | Langues et traductions |
 | Countries | Référentiel des pays |
 | TwoFactor | Double authentification |

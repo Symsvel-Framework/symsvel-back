@@ -122,8 +122,7 @@ désormais un **module facultatif et différé**. Même si son contrat
 local-first/fallback reste utile, il n'appartient pas à Core et ne doit
 pas faire partie des dépendances natives du prochain Setup.
 
-**Mails personnalisables** reste également une fonctionnalité modulaire
-facultative, après la stabilisation du transport et des mails natifs.
+**Mails personnalisables** était différé dans ce cadrage du 19/11 ; voir la décision intégrée du 03/12 ci-dessous.
 
 Les **profils BO/App** sont à implémenter via les modules d'identité
 respectifs et Auth, sans remplacer les permissions administratives par
@@ -136,3 +135,13 @@ des propriétaires, sans inventer un autre moteur d'onboarding.
 ## GDPR natif et Tracking facultatif (28/11/2026)
 
 GDPR rejoint le manifeste natif obligatoire, BO seul compris, après Settings et Mails. Le mécanisme existant de Tooling protège les modules du manifeste contre la désinstallation. Users reste conditionné à App ; Tracking n'est déclaré dans aucune liste native et dépend de GDPR. Back et Core n'intègrent aucun code métier. La commande de traitement est dry-run par défaut, sans cron créé. Le catalogue Flex et le graphe Composer du canal dev doivent être validés avant CT. Aucune promotion stable avant les CT quatre SGBD et variantes, consentement réel et conservation.
+
+## Personnalisation native Mails / Native mail customization (03/12/2026)
+
+FR : Mails reste obligatoire, BO seul compris. La personnalisation appartient à ce module natif, sans module supplémentaire ni logique métier dans Back/Core. Le BO autorisé personnalise l'apparence globale et les modèles explicitement ouverts par leurs propriétaires. Les six modèles Auth conservent leurs liens d'action obligatoires ; le contenu d'inactivité GDPR reste natif. Le rendu restreint n'exécute pas de Twig utilisateur ; les surcharges globales incompatibles sont conservées et journalisées, avec repli natif. Le raccordement aux alertes administratives existantes reste à réaliser.
+
+La personnalisation App et le SMTP individuel restent facultatifs, désactivés par défaut. Les modules métier autorisent explicitement les modèles et les comptes ; les extensions du profil passent par Users. Les préférences sont isolées par compte et effacées via GDPR. Les envois système restent séparés du circuit métier contextuel. Les secrets SMTP sont chiffrés ; destination exacte autorisée au déploiement, DNS public vérifié, TLS et authentification obligatoires, test et activation explicites, sans repli silencieux d'un SMTP sélectionné devenu inadmissible. Le filtrage réseau sortant et les limites globales d'exécution relèvent de l'hébergement. La CI dev conjointe Back/Mails/Auth/Users/Settings est verte (Back #625) ; les CT et les conditions réelles d'exploitation restent nécessaires avant publication.
+
+EN: Mails remains mandatory, including BO-only projects. Customization belongs to this native module, without an additional module or business logic in Back/Core. Authorized BO users edit global appearance and explicitly opted-in templates. All six Auth templates retain mandatory action links; GDPR inactivity content stays native. Restricted rendering never executes user Twig; incompatible global overrides are retained and logged, with native fallback. Integration with existing administrative alerts remains pending.
+
+App customization and individual SMTP are optional and disabled by default. Business modules explicitly authorize templates and accounts; profile extensions use Users. Preferences are account-isolated and erased through GDPR. System sends remain separate from contextual business delivery. SMTP secrets are encrypted; exact deployment-approved destinations, validated public DNS, TLS and authentication, explicit testing and activation are mandatory, with no silent fallback for a selected SMTP configuration that becomes inadmissible. Outbound network filtering and overall execution limits belong to hosting. Joint Back/Mails/Auth/Users/Settings dev CI is green (Back #625); crash tests and real operating conditions remain required before release.

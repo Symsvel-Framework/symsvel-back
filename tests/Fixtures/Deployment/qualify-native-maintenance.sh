@@ -2,10 +2,14 @@
 # Integrated dev revisions, real native modules, disposable database and HTTP.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd -P)"
-[[ $# == 3 ]] || exit 1
+[[ $# == 3 || $# == 4 ]] || exit 1
 core="$(cd "$1" && pwd -P)"
 tooling="$(cd "$2" && pwd -P)"
 settings="$(cd "$3" && pwd -P)"
+documents=''
+if [[ $# == 4 ]]; then documents="$(cd "$4" && pwd -P)"; fi
+extra_sources=()
+if [[ -n "$documents" ]]; then extra_sources+=("$documents"); fi
 workspace="$(mktemp -d)"
 target="$workspace/backend"
 server_pid=''
@@ -18,12 +22,14 @@ mkdir -p "$target" "$workspace/.symsvel"
 git -C "$root" archive HEAD | tar -x -C "$target"
 rm -f "$target/composer.lock"
 php "$root/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$target" --prepare bo-only
-php "$root/tests/Fixtures/Deployment/prepare-maintenance-assembly.php" "$target" "$core" "$tooling" "$settings"
+php "$root/tests/Fixtures/Deployment/prepare-maintenance-assembly.php" "$target" "$core" "$tooling" "$settings" "${extra_sources[@]}"
 composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
 composer --working-dir="$target" audit --locked
 composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
 composer --working-dir="$target" dump-autoload --no-interaction
-for pair in "core:$core" "tooling:$tooling" "module-settings:$settings"; do
+pairs=("core:$core" "tooling:$tooling" "module-settings:$settings")
+if [[ -n "$documents" ]]; then pairs+=("module-documents:$documents"); fi
+for pair in "${pairs[@]}"; do
     package="${pair%%:*}"; source="${pair#*:}"
     test -L "$target/vendor/symsvel-framework/$package"
     test "$(realpath "$target/vendor/symsvel-framework/$package")" = "$source"
@@ -44,6 +50,17 @@ SYMSVEL_APP_ORIGIN="https://app.qualification.test"
 SYMSVEL_FRONT_ORIGIN="https://front.qualification.test"
 SYMSVEL_CORS_ALLOW_ORIGIN='^https://(bo|app|front)\.qualification\.test$'
 ENV
+if [[ -n "$documents" ]]; then
+    # Setup's actual provisioner owns the volume. Publish only test paths.
+    php -r 'require "vendor/autoload.php"; $result=(new \SymSvel\Tooling\Installation\DocumentStorageProvisioner())->prepareEnvironment(getcwd(), "", false); foreach ($result as $key=>$value) { echo $key."=".json_encode($value, JSON_THROW_ON_ERROR).PHP_EOL; }' >> .env.local
+    printf '%s\n' 'SYMSVEL_BACK_ORIGIN="http://127.0.0.1:18766"' >> .env.local
+    # Test-only public alias to resolve the actual production service.
+    cat >> config/services.yaml <<'YAML'
+    symsvel.fixture.document_service:
+        alias: SymSvel\Module\Documents\DocumentService
+        public: true
+YAML
+fi
 export APP_ENV=prod APP_DEBUG=0
 export DATABASE_URL="sqlite:///$target/var/qualification.sqlite"
 printf '{"schema":1,"status":"running"}\n' > ../.symsvel/setup.json
@@ -66,5 +83,11 @@ done
 if ! php "$root/tests/Fixtures/Deployment/check-assembled-maintenance.php" "$target"; then
     tail -n 120 "$workspace/http.log" >&2
     exit 1
+fi
+if [[ -n "$documents" ]]; then
+    if ! php "$root/tests/Fixtures/Deployment/check-assembled-documents.php" "$target"; then
+        tail -n 120 "$workspace/http.log" >&2
+        exit 1
+    fi
 fi
 echo 'Actual native Back HTTP, SQLite, ACL recovery and CLI readiness qualified.'

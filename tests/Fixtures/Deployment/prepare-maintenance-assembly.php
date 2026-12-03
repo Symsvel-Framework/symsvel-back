@@ -12,6 +12,10 @@ $sources = [
     'tooling' => $argv[3] ?? '',
     'module-settings' => $argv[4] ?? '',
 ];
+if (isset($argv[5])) {
+    $sources['module-documents'] = $argv[5];
+    $manifest['require']['symsvel-framework/module-documents'] = 'dev-dev';
+}
 foreach ($sources as $slug => $source) {
     $source = realpath($source);
     if ($source === false || !is_file($source.'/composer.json')) {
