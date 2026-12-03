@@ -1,0 +1,172 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
+import { render } from 'vitest-browser-svelte';
+import { get } from 'svelte/store';
+import { boApi, boApiBlob, loginBo, logoutBo } from '../../api/session';
+import { maintenanceState, probeMaintenance } from '../../api/maintenance';
+import { DocumentList, DocumentSelector, DocumentUploader, DocumentViewer, type DocumentItem } from './index';
+import actors from './browser-qualification-config';
+
+const bytes = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+const base = '/apibo/fixture-records/';
+const attachment = (id: number) => base + id + '/attachment';
+const back = 'http://127.0.0.1:18766';
+const name = 'preuve été.png';
+const nativeFetch = globalThis.fetch.bind(globalThis);
+type Actor = keyof typeof actors;
+
+function multipart(file: File) {
+    const body = new FormData();
+    body.append('file', file);
+    return body;
+}
+
+function choose() {
+    const input = document.querySelector<HTMLInputElement>('input[type=file]');
+    if (!input) throw new Error('Missing fixture file input');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], name, { type: 'image/png' }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+describe('Real cross-origin Documents Back and BO in Chromium', () => {
+    afterEach(async () => {
+        await logoutBo();
+        maintenanceState.set('unknown');
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+    });
+
+    it('qualifies real upload, ACL, binary preview/download, CORS and functional maintenance end to end', async () => {
+        expect(location.origin).not.toBe(back);
+        expect(['localhost', '127.0.0.1']).toContain(location.hostname);
+        let actor: Actor = 'owner';
+        let uploaded: DocumentItem | undefined;
+        const calls: { path: string; method: string; credentials?: RequestCredentials; bearer: boolean; redirect?: RequestRedirect }[] = [];
+        vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+            const url = new URL(input instanceof Request ? input.url : String(input), location.origin);
+            expect(url.origin).toBe(back);
+            // Only initial access delivery and local session teardown are
+            // simulated. No business request, /me or health is intercepted.
+            if (url.pathname === '/apibo/auth/browser/login') {
+                const { access_token, expires_at, token_type } = actors[actor];
+                return new Response(JSON.stringify({ access_token, expires_at, token_type }), { headers: { 'Content-Type': 'application/json' } });
+            }
+            if (url.pathname === '/apibo/auth/browser/logout') return new Response(null, { status: 204 });
+            if (url.pathname === '/apibo/auth/browser/refresh') throw new Error('Unexpected refresh in short-lived qualification');
+            calls.push({
+                path: url.pathname, method: init?.method ?? 'GET', credentials: init?.credentials,
+                bearer: new Headers(init?.headers).get('Authorization') === 'Bearer ' + actors[actor].access_token,
+                redirect: init?.redirect
+            });
+            return nativeFetch(input, init);
+        });
+        async function login(which: Actor) {
+            await logoutBo();
+            actor = which;
+            expect(await loginBo('fixture@example.test', 'fixture-password')).toEqual({ context: 'bo', id: actors[which].id });
+        }
+        await login('owner');
+        calls.length = 0;
+        const uploader = render(DocumentUploader, {
+            language: 'fr', maxBytes: 4096,
+            onUpload: async (file: File) => {
+                const result = await boApi<{ data: { id: string; mime: string; size: number; sha256: string } }>(attachment(6), {
+                    method: 'POST', body: multipart(file), uiLang: 'fr'
+                });
+                expect(result.data.id).toMatch(/^[a-f0-9]{32}$/);
+                expect(result.data.size).toBe(bytes.byteLength);
+                expect(result.data.mime).toBe('image/png');
+                const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+                expect(result.data.sha256).toBe(Array.from(digest, (n) => n.toString(16).padStart(2, '0')).join(''));
+                uploaded = { id: result.data.id, originalName: file.name, size: result.data.size, mimeType: result.data.mime, visibility: 'private' };
+            }
+        });
+        choose();
+        expect(calls).toHaveLength(0);
+        await page.getByRole('button', { name: 'Téléverser', exact: true }).click();
+        await expect.element(page.getByRole('status')).toHaveTextContent('Fichier téléversé.');
+        uploader.unmount();
+        if (!uploaded) throw new Error('Browser upload returned no metadata');
+        const item: DocumentItem = uploaded;
+        const select = vi.fn();
+        const selector = render(DocumentSelector, { documents: [item], language: 'de', onSelect: select });
+        await page.getByRole('button', { name: 'Select', exact: true }).click();
+        expect(select).toHaveBeenCalledWith(item);
+        selector.unmount();
+        const open = vi.fn();
+        const list = render(DocumentList, { documents: [item], language: 'fr', onPreview: open });
+        await page.getByRole('button', { name: 'Prévisualiser', exact: true }).click();
+        expect(open).toHaveBeenCalledWith(item);
+        list.unmount();
+
+        const download = (id: number) => boApiBlob(attachment(id) + '/download', { maxBytes: 4096, mimeType: 'application/octet-stream' });
+        const preview = (_item: DocumentItem, signal: AbortSignal) =>
+            boApiBlob(attachment(6) + '/preview', { maxBytes: 4096, mimeType: 'image/png' }, { signal, uiLang: 'fr' });
+        const received = vi.fn();
+        const revoke = vi.spyOn(URL, 'revokeObjectURL');
+        const viewer = render(DocumentViewer, {
+            document: item, language: 'fr', maxPreviewBytes: 4096, loadPrivatePreview: preview,
+            onDownload: async () => {
+                const blob = await download(6);
+                received(new Uint8Array(await blob.arrayBuffer()));
+            }
+        });
+        await expect.element(page.getByRole('img', { name })).toBeVisible();
+        await expect.poll(() => document.querySelector('img')?.naturalWidth).toBe(1);
+        const objectUrl = document.querySelector('img')?.getAttribute('src');
+        expect(objectUrl).toMatch(/^blob:/);
+        await page.getByRole('button', { name: 'Télécharger' }).click();
+        await expect.poll(() => received.mock.calls.length).toBe(1);
+        expect(received).toHaveBeenCalledWith(bytes);
+        viewer.unmount();
+        expect(revoke).toHaveBeenCalledWith(objectUrl);
+        expect(calls.map((call) => call.path)).toEqual([attachment(6), attachment(6) + '/preview', attachment(6) + '/download']);
+        for (const call of calls) {
+            expect(call.credentials).toBe('omit');
+            expect(call.bearer).toBe(true);
+            if (call.method === 'GET') expect(call.redirect).toBe('error');
+        }
+
+        // Real native size and MIME errors and real object isolation.
+        await expect(boApi(attachment(8), {
+            method: 'POST', body: multipart(new File(['<html><body>Invalid</body></html>'], 'fake.png', { type: 'image/png' }))
+        })).rejects.toMatchObject({ status: 400, code: 'invalid_document' });
+        await expect(boApi(attachment(8), {
+            method: 'POST', body: multipart(new File([new Uint8Array(4097).fill(65)], 'large.txt', { type: 'text/plain' }))
+        })).rejects.toMatchObject({ status: 400, code: 'invalid_document' });
+        await expect(boApi(attachment(7), {
+            method: 'POST', body: multipart(new File([bytes], name, { type: 'image/png' }))
+        })).rejects.toMatchObject({ status: 404, code: 'not_found' });
+        await expect(boApiBlob(attachment(6) + '/preview', { maxBytes: 1, mimeType: 'image/png' })).rejects.toMatchObject({ status: 413, code: 'binary_tooLarge' });
+
+        await login('other');
+        await expect(download(6)).rejects.toMatchObject({ status: 404, code: 'not_found' });
+        await login('denied');
+        await expect(download(9)).rejects.toMatchObject({ status: 403, code: 'forbidden' });
+        await expect(boApi(attachment(9), { method: 'POST', body: multipart(new File([bytes], name, { type: 'image/png' })) })).rejects.toMatchObject({ status: 403, code: 'forbidden' });
+
+        await login('owner');
+        const toggle = (value: boolean) => boApi('/apibo/settings/settings.maintenance', {
+            method: 'PUT', body: JSON.stringify({ value })
+        });
+        await toggle(true);
+        try {
+            await expect(download(6)).rejects.toMatchObject({ status: 503, code: 'maintenance' });
+            expect(get(maintenanceState)).toBe('functional');
+            await expect(boApi(attachment(8), { method: 'POST', body: multipart(new File([bytes], name, { type: 'image/png' })) })).rejects.toMatchObject({ status: 503, code: 'maintenance' });
+        } finally {
+            await toggle(false);
+        }
+        await probeMaintenance(back);
+        expect(get(maintenanceState)).toBe('open');
+        expect(new Uint8Array(await (await download(6)).arrayBuffer())).toEqual(bytes);
+
+        // Direct browser request without the native session must not expose bytes.
+        const denied = await nativeFetch(back + attachment(6) + '/download', { credentials: 'omit', cache: 'no-store' });
+        expect(denied.status).toBe(401);
+        const direct = await nativeFetch(back + '/apibo/documents/' + item.id, { credentials: 'omit' });
+        expect(direct.status).toBe(404);
+    }, 60_000);
+});

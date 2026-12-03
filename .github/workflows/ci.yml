@@ -393,6 +393,22 @@ jobs:
           ref: dev
           path: .symdocuments-settings
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-bo
+          ref: 615e524d60b9d59dd5ab412c0751c83fa24d43e9
+          path: .symdocuments-bo
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: .symdocuments-bo/package-lock.json
+      - name: Prepare actual BO browser dependencies
+        working-directory: .symdocuments-bo
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
       - name: Qualify assembled native Documents and recovery commands
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}
@@ -400,4 +416,4 @@ jobs:
           set -euo pipefail
           export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
           command -v sqlite3
-          bash tests/Fixtures/Deployment/qualify-native-maintenance.sh .symdocuments-core .symdocuments-tooling .symdocuments-settings .symdocuments-module
+          bash tests/Fixtures/Deployment/qualify-native-maintenance.sh .symdocuments-core .symdocuments-tooling .symdocuments-settings .symdocuments-module .symdocuments-bo

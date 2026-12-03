@@ -2,20 +2,24 @@
 # Integrated dev revisions, real native modules, disposable database and HTTP.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd -P)"
-[[ $# == 3 || $# == 4 ]] || exit 1
+[[ $# == 3 || $# == 4 || $# == 5 ]] || exit 1
 core="$(cd "$1" && pwd -P)"
 tooling="$(cd "$2" && pwd -P)"
 settings="$(cd "$3" && pwd -P)"
 documents=''
-if [[ $# == 4 ]]; then documents="$(cd "$4" && pwd -P)"; fi
+bo=''
+if [[ $# -ge 4 ]]; then documents="$(cd "$4" && pwd -P)"; fi
+if [[ $# == 5 ]]; then bo="$(cd "$5" && pwd -P)"; fi
 extra_sources=()
 if [[ -n "$documents" ]]; then extra_sources+=("$documents"); fi
 workspace="$(mktemp -d)"
 target="$workspace/backend"
 server_pid=''
 control_transferred=false
+browser_config=''
 cleanup() {
     if [[ -n "$server_pid" ]]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
+    if [[ -n "$browser_config" ]]; then rm -f -- "$browser_config"; fi
     if [[ "$control_transferred" == true ]]; then
         # Restore only ownership of this disposable fixture for cleanup.
         sudo -n chown "$(id -u):$(id -g)" "$workspace/.symsvel" \
@@ -61,6 +65,12 @@ SYMSVEL_APP_ORIGIN="https://app.qualification.test"
 SYMSVEL_FRONT_ORIGIN="https://front.qualification.test"
 SYMSVEL_CORS_ALLOW_ORIGIN='^https://(bo|app|front)\.qualification\.test$'
 ENV
+if [[ -n "$bo" ]]; then
+    # CI-only loopback CORS exception for the dynamically assigned Vitest
+    # browser port; the original HTTPS origins remain valid for PHP tests.
+    [[ "$GITHUB_ACTIONS" == true ]]
+    php -r '$p=".env.local"; $s=file_get_contents($p); $s=preg_replace_callback("/^SYMSVEL_CORS_ALLOW_ORIGIN=.*$/m", static fn()=> "SYMSVEL_CORS_ALLOW_ORIGIN=".chr(39)."^(https://(bo|app|front)[.]qualification[.]test|http://(localhost|127[.]0[.]0[.]1):[0-9]+)$".chr(39), $s, 1, $count); if ($count!==1 || file_put_contents($p,$s)===false) exit(1);'
+fi
 if [[ -n "$documents" ]]; then
     # Setup's actual provisioner owns the volume. Publish only test paths.
     php -r 'require "vendor/autoload.php"; $result=\App\Setup\DocumentStorageSetup::prepare(getcwd(), "", false); \App\Setup\DocumentStorageSetup::assertParameters($result); foreach ($result as $key=>$value) { echo $key."=".\App\Setup\DocumentStorageSetup::encode($key, $value).PHP_EOL; }' >> .env.local
@@ -135,5 +145,28 @@ if [[ -n "$documents" ]]; then
         printf '%s\n' '::error::Business Documents HTTP qualification failed. See the PHP exception above.'
         exit 1
     fi
+fi
+if [[ -n "$bo" ]]; then
+    # Both checkouts are disposable CI sources. No test route or credential
+    # is published into the distributed projects.
+    [[ "$GITHUB_ACTIONS" == true && -n "$documents" ]]
+    test ! -e "$bo/src/lib/modules/documents"
+    test ! -e "$bo/src/lib/translations/documents"
+    mkdir -p "$bo/src/lib/modules/documents" "$bo/src/lib/translations/documents"
+    cp "$documents/bo/src/lib/modules/documents/"* "$bo/src/lib/modules/documents/"
+    cp "$documents/bo/src/lib/translations/"*.ts "$bo/src/lib/translations/documents/"
+    cp "$root/tests/Fixtures/Deployment/documents-real-browser.fixture" "$bo/src/lib/modules/documents/documents-real-browser.svelte.spec.ts"
+    browser_config="$bo/src/lib/modules/documents/browser-qualification-config.ts"
+    php "$root/tests/Fixtures/Deployment/prepare-documents-browser.php" "$target" "$bo" prepare
+    if ! (cd "$bo" && export PUBLIC_API_URL=http://127.0.0.1:18766 && npm run check && npm run test:unit -- --run src/lib/modules/documents/documents-real-browser.svelte.spec.ts); then
+        printf '%s\n' '::group::HTTP diagnostics after real browser Documents qualification failure'
+        tail -n 120 "$workspace/http.log" >&2
+        printf '%s\n' '::endgroup::'
+        printf '%s\n' '::error::Real browser Documents qualification failed. See the browser test error above.'
+        exit 1
+    fi
+    php "$root/tests/Fixtures/Deployment/prepare-documents-browser.php" "$target" "$bo" verify
+    rm -f -- "$browser_config"
+    browser_config=''
 fi
 echo 'Actual native Back HTTP, SQLite, ACL recovery and CLI readiness qualified.'
