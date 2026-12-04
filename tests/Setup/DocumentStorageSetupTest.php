@@ -193,6 +193,43 @@ final class DocumentStorageSetupTest extends TestCase
         self::assertSame('preserved', file_get_contents($protected.'/keep.txt'));
     }
 
+    public function testLocalFinalizationChecksExpectedWriterWithoutChangingStorage(): void
+    {
+        if (!DocumentStorageSetup::available() || 'Windows' === PHP_OS_FAMILY
+            || !method_exists(DocumentStorageProvisioner::class, 'assertExpectedPosixWriter')) {
+            self::assertNull(DocumentStorageSetup::localWriterUid());
+            return;
+        }
+        $root = (new DocumentStorageProvisioner())->provision($this->backend)['root'];
+        $uid = fileowner($root);
+        self::assertIsInt($uid);
+        file_put_contents($root.'/private/keep.txt', 'preserved');
+        DocumentStorageSetup::assertLocalWriter($this->backend, null);
+        if ($uid > 0) {
+            DocumentStorageSetup::assertLocalWriter($this->backend, $uid);
+        }
+        $previous = $_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? null;
+        try {
+            foreach (['fr', 'en', 'de'] as $locale) {
+                $_SERVER['HTTP_ACCEPT_LANGUAGE'] = $locale;
+                try {
+                    DocumentStorageSetup::assertLocalWriter($this->backend, $uid + 1);
+                    self::fail('Setup must refuse a distinct unqualified writer.');
+                } catch (\InvalidArgumentException $error) {
+                    self::assertSame('documents.provision.identity_mismatch', $error->getPrevious()?->getMessage());
+                    self::assertSame(DocumentStorageSetup::text('setup.documents.writer_handoff', $locale), $error->getMessage());
+                }
+            }
+        } finally {
+            if ($previous === null) {
+                unset($_SERVER['HTTP_ACCEPT_LANGUAGE']);
+            } else {
+                $_SERVER['HTTP_ACCEPT_LANGUAGE'] = $previous;
+            }
+        }
+        self::assertSame('preserved', file_get_contents($root.'/private/keep.txt'));
+    }
+
     public function testRealToolingProvisioningWhenDocumentsIsInstalled(): void
     {
         if (!DocumentStorageSetup::available()) {

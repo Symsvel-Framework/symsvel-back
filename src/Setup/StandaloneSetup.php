@@ -95,7 +95,7 @@ final class StandaloneSetup
             if ($method === 'POST') {
                 self::finish($backend, $workspace, $production, $status);
             }
-            self::administratorPage($production, $status);
+            self::administratorPage($production, $status, $backend);
         } catch (\Throwable $exception) {
             // Public setup must never disclose DATABASE_URL, passwords or command stderr.
             error_log('SymSvel native setup failed: '.get_class($exception));
@@ -302,6 +302,7 @@ final class StandaloneSetup
         if (!in_array($action, ['provision', 'complete'], true)) {
             self::abort(400, 'Action invalide.');
         }
+        DocumentStorageSetup::assertLocalWriter($backend, DocumentStorageSetup::localWriterUid());
         if ($action === 'provision') {
             self::provision($backend);
         }
@@ -462,11 +463,18 @@ final class StandaloneSetup
         self::page('Installation SymSvel', $body);
     }
 
-    private static function administratorPage(bool $production, string $status): void
+    private static function administratorPage(bool $production, string $status, string $backend): void
     {
         $csrf = self::esc((string) $_SESSION['symsvel_setup_csrf']);
-        $body = '<p>Phase 2/2 : finalisation de l’installation.</p>'
-            .'<form method="post" enctype="multipart/form-data"><input type="hidden" name="_token" value="'.$csrf.'">';
+        $body = '<p>Phase 2/2 : finalisation de l’installation.</p>';
+        if (!$production) {
+            try {
+                DocumentStorageSetup::assertLocalWriter($backend, DocumentStorageSetup::localWriterUid());
+            } catch (\InvalidArgumentException $error) {
+                $body .= '<p role="alert">'.self::esc($error->getMessage()).'</p>';
+            }
+        }
+        $body .= '<form method="post" enctype="multipart/form-data"><input type="hidden" name="_token" value="'.$csrf.'">';
         if ($production) {
             $body .= '<fieldset><legend>Initialisation BDD</legend>'
                 .'<label><input type="radio" name="setup_action" value="doctrine" checked>Migrations Doctrine et premier administrateur</label>'

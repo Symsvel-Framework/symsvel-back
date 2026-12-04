@@ -52,6 +52,40 @@ final class DocumentStorageSetup
         }
     }
 
+    /** Trusted CLI process environment only; never read a UID from an HTTP form. */
+    public static function localWriterUid(): ?int
+    {
+        if (PHP_SAPI !== 'cli-server' || !self::available()) {
+            return null;
+        }
+        $value = getenv('SYMSVEL_SETUP_DOCUMENT_WRITER_UID', true);
+        if ($value === false || $value === '') {
+            return null;
+        }
+        $uid = filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($uid === false) {
+            throw new \InvalidArgumentException(self::text('setup.documents.writer_handoff'));
+        }
+
+        return $uid;
+    }
+
+    /** Local finalization must not advertise a ready volume under the wrong UID. */
+    public static function assertLocalWriter(string $backend, ?int $uid): void
+    {
+        if ($uid === null || !self::available()) {
+            return;
+        }
+        if (!method_exists(DocumentStorageProvisioner::class, 'assertExpectedPosixWriter')) {
+            throw new \InvalidArgumentException(self::text('setup.documents.incompatible_tooling'));
+        }
+        try {
+            (new DocumentStorageProvisioner())->assertExpectedPosixWriter($backend, $uid);
+        } catch (\RuntimeException $error) {
+            throw new \InvalidArgumentException(self::text('setup.documents.writer_handoff'), 0, $error);
+        }
+    }
+
     /** New fields use Symfony's native translator even before the Kernel boots. */
     public static function text(string $key, ?string $locale = null): string
     {
