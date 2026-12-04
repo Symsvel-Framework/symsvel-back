@@ -22,13 +22,13 @@ final class ProjectUrlMapping
             $value = strtolower(trim((string) ($submitted[$scope] ?? '')));
             if ($value === '') {
                 if (in_array($scope, ['back', 'bo'], true)) {
-                    throw new \InvalidArgumentException('URL obligatoire pour le composant '.strtoupper($scope).'.');
+                    throw new SetupFormError('origin_required', ['origin_'.$scope]);
                 }
                 $mapping[$scope] = '';
                 continue;
             }
             if (strlen($value) > 300 || preg_match('~^https?://[a-z0-9.-]+(?::[0-9]{1,5})?$~D', $value) !== 1) {
-                throw new \InvalidArgumentException('URL invalide pour '.strtoupper($scope).' : indiquez une origine HTTP(S), sans chemin.');
+                throw new SetupFormError('origin_invalid', ['origin_'.$scope]);
             }
             $parts = parse_url($value);
             if (!is_array($parts) || !isset($parts['scheme'], $parts['host'])
@@ -36,7 +36,7 @@ final class ProjectUrlMapping
                 || preg_match('/^(?=.{1,253}$)[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9]+(?:[a-z0-9-]*[a-z0-9])?)*$/D', $parts['host']) !== 1
                 || ($production && $parts['scheme'] !== 'https')
                 || (isset($parts['port']) && ($parts['port'] < 1 || $parts['port'] > 65535))) {
-                throw new \InvalidArgumentException('Origine invalide pour '.strtoupper($scope).'. HTTPS est obligatoire en production.');
+                throw new SetupFormError($production ? 'origin_https' : 'origin_invalid', ['origin_'.$scope]);
             }
             $mapping[$scope] = $value;
         }

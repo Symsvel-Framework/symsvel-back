@@ -14,7 +14,7 @@ final class PendingAdministrator
     {
         $email = trim($email);
         if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254) {
-            throw new \InvalidArgumentException('Adresse e-mail administrateur invalide.');
+            throw new SetupFormError('admin_email', ['admin_email']);
         }
         // Same new-password contract as Auth, independent of the Symfony kernel.
         if (strlen($plainPassword) > 1024 || str_contains($plainPassword, "\0")
@@ -23,7 +23,7 @@ final class PendingAdministrator
             || preg_match('/\p{Ll}/u', $plainPassword) !== 1
             || preg_match('/\p{Nd}/u', $plainPassword) !== 1
             || preg_match('/[\p{P}\p{S}]/u', $plainPassword) !== 1) {
-            throw new \InvalidArgumentException('Choisissez un mot de passe de 12 caractères minimum, avec une majuscule, une minuscule, un chiffre et un caractère spécial.');
+            throw new SetupFormError('admin_password', ['admin_password']);
         }
 
     }

@@ -18,21 +18,29 @@ final class DatabaseConnectionConfig
         }
         if ($driver === 'sqlite') {
             if ($sqlitePath === '' || str_contains($sqlitePath, "\0") || str_contains($sqlitePath, "\n") || str_contains($sqlitePath, "\r") || str_contains($sqlitePath, '..') || str_starts_with($sqlitePath, '/') || !preg_match('~^[a-zA-Z0-9_./-]+$~D', $sqlitePath)) {
-                throw new \InvalidArgumentException('Chemin SQLite invalide.');
+                throw new SetupFormError('sqlite_path', ['db_sqlite_path']);
             }
             return 'sqlite:///%kernel.project_dir%/'.ltrim($sqlitePath, '/');
         }
         if (!in_array($driver, ['mysql', 'mariadb'], true)) {
-            throw new \InvalidArgumentException('SGBD non pris en charge.');
+            throw new SetupFormError('db_driver', ['db_driver']);
         }
         $host = trim($host);
         $user = trim($user);
         $database = trim($database);
-        if ($host === '' || strlen($host) > 253 || preg_match('/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/D', $host) !== 1 || str_contains($host, '..')
-            || !ctype_digit($port) || (int) $port < 1 || (int) $port > 65535
-            || $user === '' || $database === '' || strlen($user) > 128 || strlen($database) > 128
-            || preg_match('/[\x00-\x1F\x7F]/', $user.$database.$password) === 1) {
-            throw new \InvalidArgumentException('Paramètres MySQL/MariaDB invalides.');
+        if ($host === '' || strlen($host) > 253 || preg_match('/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/D', $host) !== 1 || str_contains($host, '..')) {
+            throw new SetupFormError('db_host', ['db_host']);
+        }
+        if (!ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
+            throw new SetupFormError('db_port', ['db_port']);
+        }
+        foreach (['db_name' => $database, 'db_user' => $user] as $field => $value) {
+            if ($value === '' || strlen($value) > 128 || preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
+                throw new SetupFormError($field, [$field]);
+            }
+        }
+        if (preg_match('/[\x00-\x1F\x7F]/', $password) === 1) {
+            throw new SetupFormError('db_password', ['db_password']);
         }
         try {
             $pdo = new \PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4', $host, (int) $port), $user, $password, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_TIMEOUT => 5]);
@@ -98,18 +106,18 @@ final class DatabaseConnectionConfig
         if ($host === '' || strlen($host) > 253
             || preg_match('/^(?=.{1,253}$)[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?$/D', $host) !== 1
             || str_contains($host, '..')) {
-            throw new \InvalidArgumentException('Hôte PostgreSQL invalide.');
+            throw new SetupFormError('db_host', ['db_host']);
         }
         if (!ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
-            throw new \InvalidArgumentException('Port PostgreSQL invalide.');
+            throw new SetupFormError('db_port', ['db_port']);
         }
-        foreach (['nom de la base' => $database, 'utilisateur' => $user] as $label => $value) {
+        foreach (['db_name' => $database, 'db_user' => $user] as $field => $value) {
             if ($value === '' || strlen($value) > 128 || preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
-                throw new \InvalidArgumentException('Champ PostgreSQL invalide : '.$label.'.');
+                throw new SetupFormError($field, [$field]);
             }
         }
         if (str_contains($password, "\0") || str_contains($password, "\n") || str_contains($password, "\r")) {
-            throw new \InvalidArgumentException('Mot de passe PostgreSQL invalide.');
+            throw new SetupFormError('db_password', ['db_password']);
         }
 
         $credentials = rawurlencode($user);

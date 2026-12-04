@@ -24,6 +24,6 @@ if (str_ends_with($mode, '-config')) {
     (new ReflectionMethod(StandaloneSetup::class, 'configurationPage'))->invoke(null, $backend, $production);
 } else {
     (new ReflectionMethod(StandaloneSetup::class, 'administratorPage'))->invoke(
-        null, $production, $production ? SetupState::RUNNING : SetupState::DATABASE_READY,
+        null, $production, $production ? SetupState::RUNNING : SetupState::DATABASE_READY, $backend,
     );
 }
