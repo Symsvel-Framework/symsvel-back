@@ -33,7 +33,15 @@ final class DocumentStorageSetup
             throw new \RuntimeException(self::text('setup.documents.incompatible_tooling'));
         }
         try {
-            return (new DocumentStorageProvisioner())->prepareEnvironment($backend, $publicUrl, $production);
+            $provisioner = new DocumentStorageProvisioner();
+            $uid = $production ? null : self::qualifiedLocalWriterUid();
+            if ($uid !== null) {
+                if (!method_exists($provisioner, 'prepareQualifiedLocalEnvironment')) {
+                    throw new \RuntimeException('setup.documents.incompatible_tooling');
+                }
+                return $provisioner->prepareQualifiedLocalEnvironment($backend, $publicUrl, $uid);
+            }
+            return $provisioner->prepareEnvironment($backend, $publicUrl, $production);
         } catch (\InvalidArgumentException|\RuntimeException $error) {
             $key = $error->getMessage();
             if (!in_array($key, [
@@ -45,6 +53,7 @@ final class DocumentStorageSetup
                 'documents.provision.probe_cleanup_failed',
                 'documents.provision.identity_mismatch',
                 'documents.provision.unsafe_permissions',
+                'setup.documents.incompatible_tooling',
             ], true)) {
                 $key = 'setup.documents.failed';
             }
@@ -67,6 +76,19 @@ final class DocumentStorageSetup
             throw new \InvalidArgumentException(self::text('setup.documents.writer_handoff'));
         }
 
+        return $uid;
+    }
+
+    /** Set exclusively by the CLI after the physical writer probe succeeds. */
+    public static function qualifiedLocalWriterUid(): ?int
+    {
+        if (PHP_SAPI !== 'cli-server' || getenv('SYMSVEL_SETUP_DOCUMENT_WRITER_QUALIFIED', true) !== '1') {
+            return null;
+        }
+        $uid = self::localWriterUid();
+        if ($uid === null) {
+            throw new \InvalidArgumentException(self::text('setup.documents.writer_handoff'));
+        }
         return $uid;
     }
 

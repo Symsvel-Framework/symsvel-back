@@ -230,6 +230,20 @@ final class DocumentStorageSetupTest extends TestCase
         self::assertSame('preserved', file_get_contents($root.'/private/keep.txt'));
     }
 
+    public function testQualifiedLocalWriterEnvironmentIsNotAcceptedOutsideTheWizard(): void
+    {
+        $old = getenv('SYMSVEL_SETUP_DOCUMENT_WRITER_QUALIFIED');
+        $oldUid = getenv('SYMSVEL_SETUP_DOCUMENT_WRITER_UID');
+        try {
+            putenv('SYMSVEL_SETUP_DOCUMENT_WRITER_QUALIFIED=1');
+            putenv('SYMSVEL_SETUP_DOCUMENT_WRITER_UID=70');
+            self::assertNull(DocumentStorageSetup::qualifiedLocalWriterUid());
+        } finally {
+            putenv($old === false ? 'SYMSVEL_SETUP_DOCUMENT_WRITER_QUALIFIED' : 'SYMSVEL_SETUP_DOCUMENT_WRITER_QUALIFIED='.$old);
+            putenv($oldUid === false ? 'SYMSVEL_SETUP_DOCUMENT_WRITER_UID' : 'SYMSVEL_SETUP_DOCUMENT_WRITER_UID='.$oldUid);
+        }
+    }
+
     public function testRealToolingProvisioningWhenDocumentsIsInstalled(): void
     {
         if (!DocumentStorageSetup::available()) {
