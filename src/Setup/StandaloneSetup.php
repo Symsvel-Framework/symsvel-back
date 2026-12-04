@@ -449,8 +449,16 @@ final class StandaloneSetup
             .$input('Nom du projet', 'project_name', '', true)
             .$input('Domaine du projet (sans protocole)', 'local_domain', $domainPlaceholder, true);
         $body .= '<fieldset><legend>Origines HTTP réelles des composants</legend><p>Les URL définissent les CORS, pas les dossiers.</p>';
+        $domain = strtolower(trim(SetupForm::displayValue($values, 'local_domain', $domainPlaceholder)));
         foreach (['back' => 'Back (API)', 'bo' => 'Back-office', 'app' => 'Application', 'front' => 'Front public'] as $scope => $label) {
-            $body .= $input($label, 'origin_'.$scope, '', in_array($scope, ['back', 'bo'], true), 'url', ' data-origin-scope="'.$scope.'"'.(array_key_exists('origin_'.$scope, $values) ? ' data-manual="1"' : ''));
+            $key = 'origin_'.$scope;
+            $suggested = $domain === '' ? '' : $scheme.'://'.($scope === 'front' ? 'www' : $scope).'.'.$domain;
+            // Keep a submitted customization (including an explicitly empty
+            // optional origin) but do not freeze an unchanged suggestion.
+            $manual = array_key_exists($key, $values)
+                && SetupForm::displayValue($values, $key, '') !== $suggested;
+            $body .= $input($label, $key, $suggested, in_array($scope, ['back', 'bo'], true), 'url',
+                ' data-origin-scope="'.$scope.'"'.($manual ? ' data-manual="1"' : ''));
         }
         $body .= '</fieldset>';
         if (DocumentStorageSetup::available()) {
@@ -485,10 +493,12 @@ final class StandaloneSetup
         $body .= '<button type="submit">Continuer</button></form>';
         $body .= '<script>(()=>{const d=document.getElementById("local_domain"),driver=document.getElementById("db_driver"),ports=document.getElementById("db_port");'
             .'const origins=document.querySelectorAll("[data-origin-scope]");'
-            .'origins.forEach(i=>i.addEventListener("input",()=>i.dataset.manual="1"));'
-            .'function suggest(){const base=d.value.trim().toLowerCase();origins.forEach(i=>{if(i.dataset.manual)return;'
-            .'const scope=i.dataset.originScope;i.value=base?"'.$scheme.'://"+(scope==="front"?"www":scope)+"."+base:""})}'
-            .'d.addEventListener("input",suggest);suggest();'
+            .'function suggested(i){const base=d.value.trim().toLowerCase(),scope=i.dataset.originScope;'
+            .'return base?"'.$scheme.'://"+(scope==="front"?"www":scope)+"."+base:""}'
+            .'origins.forEach(i=>i.addEventListener("input",()=>{'
+            .'if(i.value===suggested(i)){delete i.dataset.manual}else{i.dataset.manual="1"}}));'
+            .'function suggest(){origins.forEach(i=>{if(!i.dataset.manual)i.value=suggested(i)})}'
+            .'d.addEventListener("input",suggest);d.addEventListener("change",suggest);suggest();'
             .'function db(resetPort){const sqlite=driver.value==="sqlite";document.getElementById("server_fields").hidden=sqlite;'
             .'document.getElementById("sqlite_fields").hidden=!sqlite;'
             .'document.querySelectorAll("#server_fields input").forEach(i=>i.disabled=sqlite);'
