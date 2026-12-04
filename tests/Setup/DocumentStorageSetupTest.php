@@ -51,6 +51,20 @@ final class DocumentStorageSetupTest extends TestCase
         }
     }
 
+    public function testStorageHelpIdentifiesNativePublicDirectoryInBothLanguages(): void
+    {
+        foreach (['en', 'fr', 'de'] as $locale) {
+            $help = DocumentStorageSetup::text('setup.documents.help', $locale);
+            foreach (['backend', 'storage/public', 'storage/private', 'storage/system', '/media/'] as $path) {
+                self::assertStringContainsString($path, $help);
+            }
+        }
+        self::assertSame(
+            DocumentStorageSetup::text('setup.documents.help', 'en'),
+            DocumentStorageSetup::text('setup.documents.help', 'de'),
+        );
+    }
+
     public function testBothWritersPreserveLiteralStorageAndExistingValues(): void
     {
         $origins = ['back' => 'https://api.example.test', 'bo' => 'https://bo.example.test', 'app' => '', 'front' => ''];

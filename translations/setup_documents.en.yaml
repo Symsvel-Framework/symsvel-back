@@ -1,6 +1,6 @@
 setup.documents.title: 'Document storage'
 setup.documents.public_url: 'Public storage URL (optional)'
-setup.documents.help: 'Leave empty to use the Back origin with /media/. Otherwise specify the URL serving the public directory directly. Private files are never served through this URL.'
+setup.documents.help: 'The storage directory is created alongside backend. For public media, configure the HTTP virtual host or alias to point only to storage/public, never to storage, storage/private or storage/system. Leave this URL empty to use the Back origin with /media/. Otherwise specify the URL serving storage/public directly. Setup does not configure the HTTP server.'
 setup.documents.incompatible_tooling: 'The installed Tooling version does not support document storage setup.'
 setup.documents.failed: 'Unable to prepare document storage. Check the server configuration and permissions.'
 setup.documents.writer_handoff: 'The local wizard and the HTTP server use different accounts. Before completing Setup, ask the system administrator to transfer ownership of the new empty storage directory and its public, private and system directories to the selected HTTP account, keeping the restrictive permissions. Qualify the volume under that account before using Documents. Then refresh this page.'

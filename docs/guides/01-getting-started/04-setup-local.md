@@ -2,6 +2,8 @@
 
 Le wizard s'ouvre sur une adresse 127.0.0.1 avec un port choisi par la CLI. Gardez le terminal ouvert pendant la configuration.
 
+**Médias et documents / Media and documents :** le dossier `storage` est créé à côté de `backend`. Le vhost dédié ou l'alias Back `/media/` vise uniquement `storage/public`. Ne jamais exposer la racine du stockage ni ses dossiers protégés. / The `storage` directory is created alongside `backend`. The dedicated virtual host or Back `/media/` alias points only to `storage/public`. Never expose the storage root or its protected directories. Voir / See [les chemins et restrictions des vhosts](03-creer-un-projet.md#preparer-les-vhosts-et-le-stockage-prepare-virtual-hosts-and-storage).
+
 ## Étape 1 : projet et base de données
 
 ![Setup local : configuration du projet et choix du SGBD](images/local-config.png)

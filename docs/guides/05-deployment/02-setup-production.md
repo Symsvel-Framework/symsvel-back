@@ -13,6 +13,8 @@ Adaptez le dépôt et configurez auparavant un accès SSH GitHub. Ne lancez pas 
 
 Configurez la racine web sur public. Le compte PHP doit pouvoir écrire les fichiers de configuration privés et lancer PHP CLI 8.4. Si nécessaire, définissez SYMSVEL_PHP_CLI avec son chemin absolu.
 
+**Stockage documentaire / Document storage :** le Setup crée `storage` à côté de `backend`. Préparez le vhost HTTPS dédié ou l'alias `/media/` du Back vers `storage/public` exclusivement, sans créer le stockage manuellement. Ne jamais exposer sa racine ni les dossiers `private` et `system`. / Setup creates `storage` alongside `backend`. Prepare the dedicated HTTPS virtual host or Back `/media/` alias to point exclusively to `storage/public`, without manually creating storage. Never expose its root or the `private` and `system` directories. Voir / See [Médias publics / Public media](#medias-publics-public-media-documents).
+
 ## 2. Configurer le projet
 
 ![Setup production : origines, SGBD et dépôts GitHub](images/prod-config.png)
