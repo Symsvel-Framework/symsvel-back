@@ -107,6 +107,12 @@ jobs:
           php -r 'require "vendor/autoload.php"; if (!class_exists(\SymSvel\Tooling\Process\PhpCliExecutableResolver::class)) { exit(1); }'
           php vendor/bin/phpunit tests/Setup/StandaloneSetupPhpCliTest.php --display-skipped --fail-on-skipped
           php vendor/bin/phpunit tests/Setup/ProductionRuntimeSetupTest.php --display-skipped --fail-on-skipped
+      - name: Qualify runtime ACLs with real Composer, Symfony and Twig under distinct Linux identities
+        if: github.ref == 'refs/heads/dev'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y acl rsync
+          bash tests/Fixtures/Deployment/qualify-runtime-permissions.sh
       - name: Qualify real production migration delivery with Tooling dev
         if: github.ref == 'refs/heads/dev'
         run: bash tests/Fixtures/Deployment/qualify-production-migrations.sh
