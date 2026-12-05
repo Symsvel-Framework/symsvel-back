@@ -45,6 +45,20 @@ try {
     if (is_link($backend.'/var') || is_link($cache) || (file_exists($cache) && !is_dir($cache))) {
         throw new \RuntimeException('Unsafe Symfony cache directory: '.$cache);
     }
+    // A fresh clone has no runtime roots or completed Setup state. The local
+    // CLI already prepares these roots; incremental delivery must never grant
+    // permissions again. The production account comes only from the terminal.
+    $setup = dirname($backend).'/.symsvel/setup.json';
+    $httpUser = getenv('SYMSVEL_PRODUCTION_HTTP_USER', true);
+    if ($mode === '' && !file_exists($setup) && !is_link($setup)
+        && class_exists(\SymSvel\Tooling\Installation\ProductionRuntimePermissions::class)
+        && (!is_dir($cache) || !is_dir($backend.'/var/log') || ($httpUser !== false && $httpUser !== ''))) {
+        try {
+            (new \SymSvel\Tooling\Installation\ProductionRuntimePermissions())->prepare($backend, $httpUser === false ? null : $httpUser);
+        } catch (\Throwable $failure) {
+            throw new \RuntimeException(\SymSvel\Tooling\Installation\ProductionRuntimePermissions::text($failure->getMessage()), 0, $failure);
+        }
+    }
     if (is_dir($cache)) {
         $filesystem = new \Symfony\Component\Filesystem\Filesystem();
         foreach (new \FilesystemIterator($cache, \FilesystemIterator::SKIP_DOTS) as $entry) {

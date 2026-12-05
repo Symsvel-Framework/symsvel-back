@@ -64,9 +64,9 @@ final class ComposerPrecacheOrderingTest extends TestCase
             $process->mustRun();
             self::assertDirectoryExists($cache);
             self::assertSame([], iterator_to_array(new \FilesystemIterator($cache, \FilesystemIterator::SKIP_DOTS)));
-            // A fresh checkout without a cache must still succeed.
+            // Cache-only invalidation never provisions a missing root.
             $filesystem->remove($cache);
-            $process->mustRun();
+            (new Process([PHP_BINARY, $root.'/scripts/symsvel-module-precache.php', '--cache-only'], $root))->mustRun();
             self::assertDirectoryDoesNotExist($cache);
         } finally {
             $filesystem->remove($root);

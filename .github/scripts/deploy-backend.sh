@@ -35,7 +35,7 @@ if [[ ! -e ../.symsvel/setup.json ]]; then
     "${git_ssh[@]}" clone --branch main --single-branch "git@github.com:$repository.git" .
     [[ "$(git rev-parse HEAD)" == "$revision" ]] || fail "main changed after dispatch; no dependencies installed"
     [[ -f composer.json && -f composer.lock && -f public/index.php && -f src/Setup/StandaloneSetup.php ]] || fail "Incomplete SymSvel project"
-    composer install --prefer-dist --no-interaction --no-progress
+    SYMSVEL_PRODUCTION_HTTP_USER="$runtime_user" composer install --prefer-dist --no-interaction --no-progress
     git diff --exit-code -- composer.json composer.lock
     [[ -f vendor/autoload.php && -f vendor/autoload_runtime.php ]] || fail "Composer installation incomplete"
     printf '%s\n' "Backend installed. Restrict access to /prod_settings and complete the production setup."

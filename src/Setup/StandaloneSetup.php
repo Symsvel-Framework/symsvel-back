@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Setup;
 
 use SymSvel\Tooling\Installation\SetupState;
+use SymSvel\Tooling\Installation\ProductionRuntimePermissions;
+use Symfony\Component\HttpFoundation\Request;
 use SymSvel\Tooling\Process\PhpCliExecutableResolver;
 use SymSvel\Tooling\Update\ProjectChannel;
 
@@ -48,6 +50,7 @@ final class StandaloneSetup
         try {
             $state = new SetupState();
             if ($production && $state->read($workspace) === null) {
+                self::qualifyProductionRuntime($backend);
                 $state->initialize($workspace);
             }
             $status = $state->read($workspace);
@@ -57,6 +60,9 @@ final class StandaloneSetup
             self::session($production);
             if ($method === 'POST' && !hash_equals((string) $_SESSION['symsvel_setup_csrf'], (string) ($_POST['_token'] ?? ''))) {
                 self::abort(403, 'Requête de Setup invalide.');
+            }
+            if ($production && $method === 'POST') {
+                self::qualifyProductionRuntime($backend);
             }
             $adminPage = str_ends_with($path, '/admin');
             if (!$adminPage) {
@@ -108,6 +114,21 @@ final class StandaloneSetup
             // Public setup must never disclose DATABASE_URL, passwords or command stderr.
             error_log('SymSvel native setup failed: '.get_class($exception));
             self::page('Installation interrompue', '<p role="alert">'.self::esc(self::safeMessage($exception)).'</p><p>Les données déjà créées sont conservées. Corrigez la cause puis reprenez le Setup.</p>', 503);
+        }
+    }
+
+    /** Probe the actual HTTP identity; never grant permissions from a request. */
+    private static function qualifyProductionRuntime(string $backend): void
+    {
+        // Independent stable Tooling installations retain their existing contract.
+        if (!class_exists(ProductionRuntimePermissions::class)) {
+            return;
+        }
+        try {
+            (new ProductionRuntimePermissions())->qualify($backend);
+        } catch (\Throwable $failure) {
+            $locale = Request::createFromGlobals()->getPreferredLanguage(['en', 'fr']) ?? 'en';
+            throw new \RuntimeException(ProductionRuntimePermissions::text($failure->getMessage(), $locale), 0, $failure);
         }
     }
 
