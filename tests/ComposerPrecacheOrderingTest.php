@@ -39,19 +39,35 @@ final class ComposerPrecacheOrderingTest extends TestCase
             $stale = $root.'/var/cache/test/App_KernelTestContainer.bundles.php';
             $filesystem->dumpFile($stale, '<?php throw new \RuntimeException("stale bundle cache must not be loaded");');
             $filesystem->dumpFile($root.'/var/cache/prod/old-container.php', '<?php // old service container');
+            $filesystem->dumpFile($root.'/var/cache/.stale', 'hidden stale cache');
+            $cache = $root.'/var/cache';
+            $before = stat($cache);
+            self::assertIsArray($before);
             $filesystem->dumpFile($root.'/var/data.sqlite', 'retained database');
             $filesystem->dumpFile($root.'/var/log/test.log', 'retained log');
             $process = new Process([PHP_BINARY, $root.'/scripts/symsvel-module-precache.php'], $root, ['APP_ENV' => 'test', 'APP_DEBUG' => '0']);
             $process->mustRun();
-            self::assertDirectoryDoesNotExist($root.'/var/cache');
+            self::assertDirectoryExists($cache);
+            self::assertSame([], iterator_to_array(new \FilesystemIterator($cache, \FilesystemIterator::SKIP_DOTS)));
             self::assertFileDoesNotExist($stale);
+            clearstatcache(true, $cache);
+            $after = stat($cache);
+            self::assertIsArray($after);
+            foreach (['dev', 'ino', 'uid', 'gid', 'mode'] as $attribute) {
+                self::assertSame($before[$attribute], $after[$attribute], 'Cache root metadata: '.$attribute);
+            }
             self::assertSame('retained database', file_get_contents($root.'/var/data.sqlite'));
             self::assertSame('retained log', file_get_contents($root.'/var/log/test.log'));
             self::assertFileExists($root.'/.symsvel/bundles.php');
             self::assertSame([], require $root.'/.symsvel/bundles.php');
-            // A fresh checkout or a second precache does not require a cache.
+            // Repeated cleanup preserves the same empty root.
             $process->mustRun();
-            self::assertDirectoryDoesNotExist($root.'/var/cache');
+            self::assertDirectoryExists($cache);
+            self::assertSame([], iterator_to_array(new \FilesystemIterator($cache, \FilesystemIterator::SKIP_DOTS)));
+            // A fresh checkout without a cache must still succeed.
+            $filesystem->remove($cache);
+            $process->mustRun();
+            self::assertDirectoryDoesNotExist($cache);
         } finally {
             $filesystem->remove($root);
         }

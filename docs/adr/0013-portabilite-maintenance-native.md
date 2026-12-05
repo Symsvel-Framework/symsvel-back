@@ -51,3 +51,9 @@ EN: joint qualification of exact Core/Settings/Tooling revisions with Back and n
 FR : intégration dev coordonnée ; les tests de qualification suivent désormais les sources dev, en conservant la vérification des SHA et des chemins Composer. Les versions stables restent inchangées avant CT.
 
 EN: coordinated dev integration; qualification follows dev sources while retaining SHA and Composer path checks. Stable versions remain unchanged before CT.
+
+## Préservation des racines runtime / Runtime root preservation
+
+FR : `var/cache` et `var/log` sont des points d'ancrage permanents des permissions runtime lorsqu'ils existent. Le précache Composer supprime uniquement les descendants de `var/cache`, y compris les entrées cachées, sans supprimer ni recréer sa racine. Symfony reste responsable des répertoires d'environnement et du warmup ; l'héritage effectif des ACL doit être qualifié sur le système de fichiers réel. Aucun élargissement des droits au reste de `var`, aux secrets ou au stockage documentaire. Cette correction ne provisionne pas les ACL manquantes : la qualification initiale locale et production reste distincte.
+
+EN: existing `var/cache` and `var/log` are permanent runtime permission anchors. Composer precache removes only descendants of `var/cache`, including hidden entries, without deleting or recreating its root. Symfony remains responsible for environment directories and warmup; effective ACL inheritance must be qualified on the actual filesystem. No broader permissions on the rest of `var`, secrets or document storage. This fix does not provision missing ACLs: initial local and production qualification remains separate.
