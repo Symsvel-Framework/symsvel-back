@@ -265,6 +265,44 @@ jobs:
       - run: php tests/Fixtures/Deployment/check-native-maintenance.php
       - run: php tests/Fixtures/Deployment/check-request-drain.php
 
+  runtime-acl-macos:
+    # Same physical cache qualification as Linux, using the local CLI's native ACLs.
+    if: github.event_name != 'schedule' && (github.ref == 'refs/heads/dev' || github.base_ref == 'dev' || github.event.pull_request.head.ref == 'dev')
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-cli
+          ref: dev
+          path: .symcli-ci
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-tooling
+          ref: dev
+          path: .symtooling-ci
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, pdo_sqlite, sodium, fileinfo
+          coverage: none
+          tools: composer:v2
+      - name: Resolve native qualification dependencies
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          composer --working-dir=.symcli-ci install --no-interaction --no-plugins --no-scripts --prefer-dist --no-progress
+          composer config repositories.symsvel-tooling-ci '{"type":"path","url":"./.symtooling-ci","options":{"symlink":true,"versions":{"symsvel-framework/tooling":"dev-dev"}}}'
+          composer require --dev 'symsvel-framework/tooling:dev-dev' --with-all-dependencies --no-scripts --no-interaction --no-progress
+          composer audit --locked
+      - name: Qualify runtime ACLs with real Composer, Symfony and Twig under distinct macOS identities
+        run: bash tests/Fixtures/Deployment/qualify-runtime-permissions.sh --local-macos
+
   assembled-maintenance:
     # Integrated dev sources, without changing production Composer constraints.
     if: github.event_name != 'schedule'
