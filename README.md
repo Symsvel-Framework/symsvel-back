@@ -161,3 +161,8 @@ EN: the stub also supports incremental delivery of an initialized backend, witho
 FR : après Setup, les livraisons au push sur main sont opt-in et exigent un hook de maintenance serveur qualifié. La livraison manuelle reste disponible. Voir le [guide](docs/guides/05-deployment/03-livraison.md).
 
 EN: after Setup, main push delivery is opt-in and requires a qualified server maintenance hook. Manual delivery remains available. See the [guide](docs/guides/05-deployment/03-livraison.md).
+
+
+Le squelette ne contient plus `.env.dev`. Le secret runtime appartient au projet et `.env.test` est réservé aux tests. En production, la copie privée reste `secrets/.env`. Voir [ADR 0011](docs/adr/0011-bootstrap-php-natif.md) pour les projets existants et la conservation des données chiffrées.
+
+The skeleton no longer ships `.env.dev`. The runtime secret belongs to the project and `.env.test` is test-only. Production retains the private `secrets/.env` copy. See ADR 0011 for existing projects and encrypted-data preservation.
