@@ -25,6 +25,13 @@ git -C "$root" archive HEAD | tar -x -C "$target"
 # Dereference the CI path repository so the second account needs no access to
 # the runner's checkout or home. No credentials or application data are copied.
 cp "$root/composer.json" "$root/composer.lock" "$target/"
+# Composer initializes configured path repositories even for run-script.
+# Preserve the relative repository URL and its exact checked-out sources,
+# without copying Git metadata, checkout credentials or resolving dependencies.
+test -f "$root/.symtooling-ci/composer.json"
+mkdir "$target/.symtooling-ci"
+git -C "$root/.symtooling-ci" archive HEAD | tar -x -C "$target/.symtooling-ci"
+cmp "$root/.symtooling-ci/composer.json" "$target/.symtooling-ci/composer.json"
 rsync -aL "$root/vendor/" "$target/vendor/"
 cd "$target"
 export APP_ENV=prod APP_DEBUG=0 APP_SECRET=symsvel-runtime-fixture-only
