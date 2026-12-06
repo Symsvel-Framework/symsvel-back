@@ -21,7 +21,7 @@ Squelette applicatif Symfony 8.1 / PHP 8.4 de SymSvel Framework (`symsvel-framew
 
 ## Distribution stable et documentation développeur
 
-Cette promotion stable requiert **Core v1.2.1 ou compatible** et **Tooling v1.4.0 ou compatible**. Tooling fournit notamment le résolveur PHP CLI du bootstrap natif, la mise à jour du squelette Back et l'assemblage des guides développeur. Le `composer.lock` doit être régénéré par Composer avec ces versions stables, audité et validé par la CI avant publication.
+Cette promotion stable requiert **Core v1.3.0 ou compatible** et **Tooling v1.5.0 ou compatible**. Tooling fournit notamment le résolveur PHP CLI du bootstrap natif, la mise à jour du squelette Back et l'assemblage des guides développeur. Le `composer.lock` doit être régénéré par Composer avec ces versions stables, audité et validé par la CI avant publication.
 
 ## Configuration des environnements du projet
 
