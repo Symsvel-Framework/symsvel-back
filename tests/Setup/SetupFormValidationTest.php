@@ -17,7 +17,9 @@ final class SetupFormValidationTest extends TestCase
     protected function setUp(): void
     {
         $this->root = sys_get_temp_dir().'/symsvel-form-'.bin2hex(random_bytes(8));
-        mkdir($this->root.'/backend', 0700, true);
+        // Model the runtime anchors created by the native Composer precache hook.
+        mkdir($this->root.'/backend/var/cache', 0700, true);
+        mkdir($this->root.'/backend/var/log', 0700);
         mkdir($this->root.'/.symsvel', 0700);
     }
 
@@ -57,6 +59,9 @@ PHP;
         self::assertSame($state, file_get_contents($this->root.'/.symsvel/setup.json'));
         self::assertFileDoesNotExist($this->root.'/backend/.env.local');
         self::assertDirectoryDoesNotExist($this->root.'/storage');
+        foreach (['cache', 'log'] as $name) {
+            self::assertSame([], iterator_to_array(new \FilesystemIterator($this->root.'/backend/var/'.$name)));
+        }
         $body = $process->getOutput();
         self::assertStringContainsString('<!-- status:422 -->', $body);
         self::assertStringContainsString('class="form-errors" role="alert"', $body);

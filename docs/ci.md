@@ -99,3 +99,9 @@ EN: on dev, `assembled-mails` reuses the Mails-owned HTTP fixture (`back/tests/F
 FR : le squelette Back requiert Core `^1.3` et Tooling `^1.5`. Pour cette promotion, le verrou doit être résolu par Composer avec Core v1.3.0 et Tooling v1.5.0. Le canal projet `--dev` conserve `dev-dev`. La validation du manifeste, les audits complet et production ainsi que la CI et les CT stables restent obligatoires.
 
 EN: the Back skeleton requires Core `^1.3` and Tooling `^1.5`. For this promotion, Composer must resolve the lockfile with Core v1.3.0 and Tooling v1.5.0. The project `--dev` channel continues to use `dev-dev`. Manifest validation, full and production audits, CI and stable crash tests remain mandatory.
+
+## Validation du formulaire et permissions runtime / Form validation and runtime permissions (06/12/2026)
+
+FR : avec Tooling stable 1.5, le Setup production contrôle réellement les répertoires `var/cache` et `var/log` avant de valider un POST. La fixture `SetupFormValidationTest` reproduit les répertoires préparés par le hook Composer natif ; elle vérifie toujours le HTTP 422, les champs en erreur et l'absence de mutation de configuration, ainsi que l'absence de résidus de la sonde. `ProductionRuntimeSetupTest` conserve le contrôle indépendant du HTTP 503 si les répertoires sont absents. Aucune modification du contrôle de permissions en production.
+
+EN: with stable Tooling 1.5, production Setup probes `var/cache` and `var/log` before validating POST requests. The form validation fixture models the directories prepared by the native Composer hook and continues to assert HTTP 422, invalid fields, unchanged configuration and no probe residue. The dedicated runtime test still asserts HTTP 503 when directories are absent. Production permission checks are unchanged.
