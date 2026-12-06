@@ -21,7 +21,7 @@ Ce guide cible Windows 11 64 bits maintenu. Les autres versions et architectures
 
 Téléchargez une version maintenue de PHP 8.4 adaptée à votre architecture et à votre serveur HTTP. Pour la CLI et un serveur FastCGI, utilisez le build NTS ; pour Apache avec PHP chargé comme module, le build TS correspondant à Apache. Installez le runtime Visual C++ indiqué sur le site PHP si nécessaire.
 
-Décompressez PHP dans un répertoire dédié, par exemple `C:\Tools\php84`. Copiez `php.ini-development` en `php.ini`, configurez `extension_dir` vers le dossier `ext` et activez les extensions nécessaires : PDO et le pilote de la base retenue, intl, mbstring, openssl, curl, zip, sodium et celles signalées par Composer. Certaines extensions sont déjà intégrées au binaire ; vérifiez leur présence avec `php -m` avant de modifier le fichier. Pour SQLite, activez `pdo_sqlite`. Ne chargez pas une DLL d'une autre version de PHP.
+Décompressez PHP dans un répertoire dédié, par exemple `C:\Tools\php84`. Copiez `php.ini-development` en `php.ini`, configurez `extension_dir` vers le dossier `ext` et activez les extensions nécessaires : PDO et le pilote de la base retenue, intl, mbstring, openssl, curl, zip, sodium, fileinfo et celles signalées par Composer. Certaines extensions sont déjà intégrées au binaire ; vérifiez leur présence avec `php -m` avant de modifier le fichier. Pour SQLite, activez `pdo_sqlite`. Ne chargez pas une DLL d'une autre version de PHP.
 
 Ajoutez le dossier PHP au PATH de votre utilisateur via les variables d'environnement Windows, puis ouvrez un nouveau terminal. L'installation Composer-Setup doit utiliser ce même `php.exe`.
 
@@ -125,3 +125,9 @@ Les [options de création](03-creer-un-projet.md) et les autres guides sont comm
 Si vous souhaitez utiliser un environnement Linux sur Windows, [installez WSL2 selon Microsoft](https://learn.microsoft.com/fr-fr/windows/wsl/install). Installez les outils Linux dans la distribution, conservez le projet dans son système de fichiers Linux et exécutez les commandes dans son terminal. Reportez-vous aux [prérequis](01-prerequis.md) et à [l'installation CLI macOS/Linux](02-cli.md). Les hôtes locaux et l'accès HTTP depuis le navigateur Windows doivent aussi être configurés ; ce parcours n'est pas encore validé par SymSvel.
 
 WSL2 reste facultatif et ne remplace pas la qualification du parcours Windows natif.
+
+## Extension documentaire / Document extension
+
+FR : activer `extension=fileinfo` dans le php.ini utilisé par PHP CLI et le serveur HTTP si l'extension n'est pas déjà chargée. Vérifier `php --ini` puis `php --ri fileinfo`. Documents utilise la détection MIME native ; ne pas ignorer ext-fileinfo dans Composer.
+
+EN: enable `extension=fileinfo` in the active CLI and HTTP PHP configuration if not already loaded. Check `php --ini` then `php --ri fileinfo`. Documents uses native MIME detection; do not ignore ext-fileinfo in Composer.

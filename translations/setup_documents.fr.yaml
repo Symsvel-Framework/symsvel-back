@@ -1,0 +1,6 @@
+setup.documents.title: 'Stockage documentaire'
+setup.documents.public_url: 'URL publique du stockage (facultative)'
+setup.documents.help: 'Le dossier storage est créé à côté de backend. Pour les médias publics, configurez le vhost ou alias HTTP vers storage/public uniquement, jamais vers storage, storage/private ou storage/system. Laissez cette URL vide pour utiliser l’origine Back avec /media/. Sinon, indiquez l’URL qui sert directement storage/public. Le Setup ne configure pas le serveur HTTP.'
+setup.documents.incompatible_tooling: 'La version de Tooling installée ne prend pas en charge le Setup du stockage documentaire.'
+setup.documents.failed: 'Impossible de préparer le stockage documentaire. Vérifiez la configuration et les permissions du serveur.'
+setup.documents.writer_handoff: 'Le wizard local et le serveur HTTP utilisent des comptes différents. Avant de terminer le Setup, demandez à votre administrateur système de transférer la propriété du dossier storage neuf et vide et de ses dossiers public, private et system au compte HTTP sélectionné, en conservant les permissions restrictives. Qualifiez le volume sous ce compte avant d’utiliser Documents. Actualisez ensuite cette page.'

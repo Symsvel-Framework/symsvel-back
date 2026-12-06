@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Setup;
 
 use SymSvel\Tooling\Installation\SetupState;
+use SymSvel\Tooling\Installation\ProductionRuntimePermissions;
+use Symfony\Component\HttpFoundation\Request;
 use SymSvel\Tooling\Process\PhpCliExecutableResolver;
 use SymSvel\Tooling\Update\ProjectChannel;
 
@@ -48,6 +50,7 @@ final class StandaloneSetup
         try {
             $state = new SetupState();
             if ($production && $state->read($workspace) === null) {
+                self::qualifyProductionRuntime($backend);
                 $state->initialize($workspace);
             }
             $status = $state->read($workspace);
@@ -57,6 +60,9 @@ final class StandaloneSetup
             self::session($production);
             if ($method === 'POST' && !hash_equals((string) $_SESSION['symsvel_setup_csrf'], (string) ($_POST['_token'] ?? ''))) {
                 self::abort(403, 'Requête de Setup invalide.');
+            }
+            if ($production && $method === 'POST') {
+                self::qualifyProductionRuntime($backend);
             }
             $adminPage = str_ends_with($path, '/admin');
             if (!$adminPage) {
@@ -71,7 +77,7 @@ final class StandaloneSetup
                     // Tooling accepts RUNNING and resumes incomplete migrations.
                     // Never ask for database credentials again after phase 1 saved them.
                     if ($method === 'POST') {
-                        self::command($backend, ['symsvel:setup:database', '--no-interaction'], null, 'Reprise des migrations');
+                        self::command($backend, ['symsvel:setup:database', '--no-interaction'], null, 'Migration recovery');
                         self::redirect('/setup/admin');
                     }
                     $csrf = self::esc((string) $_SESSION['symsvel_setup_csrf']);
@@ -81,7 +87,11 @@ final class StandaloneSetup
                         .'<button type="submit">Reprendre les migrations sans effacer les données</button></form>');
                 }
                 if ($method === 'POST') {
-                    self::configure($backend, $workspace, $production, $status);
+                    try {
+                        self::configure($backend, $workspace, $production, $status);
+                    } catch (SetupFormError $error) {
+                        self::configurationPage($backend, $production, $_POST, $error);
+                    }
                 }
                 self::configurationPage($backend, $production);
                 return;
@@ -93,13 +103,32 @@ final class StandaloneSetup
                 self::redirect('/setup');
             }
             if ($method === 'POST') {
-                self::finish($backend, $workspace, $production, $status);
+                try {
+                    self::finish($backend, $workspace, $production, $status);
+                } catch (SetupFormError $error) {
+                    self::administratorPage($production, $status, $backend, $_POST, $error);
+                }
             }
-            self::administratorPage($production, $status);
+            self::administratorPage($production, $status, $backend);
         } catch (\Throwable $exception) {
             // Public setup must never disclose DATABASE_URL, passwords or command stderr.
             error_log('SymSvel native setup failed: '.get_class($exception));
             self::page('Installation interrompue', '<p role="alert">'.self::esc(self::safeMessage($exception)).'</p><p>Les données déjà créées sont conservées. Corrigez la cause puis reprenez le Setup.</p>', 503);
+        }
+    }
+
+    /** Probe the actual HTTP identity; never grant permissions from a request. */
+    private static function qualifyProductionRuntime(string $backend): void
+    {
+        // Independent stable Tooling installations retain their existing contract.
+        if (!class_exists(ProductionRuntimePermissions::class)) {
+            return;
+        }
+        try {
+            (new ProductionRuntimePermissions())->qualify($backend);
+        } catch (\Throwable $failure) {
+            $locale = Request::createFromGlobals()->getPreferredLanguage(['en', 'fr']) ?? 'en';
+            throw new \RuntimeException(ProductionRuntimePermissions::text($failure->getMessage(), $locale), 0, $failure);
         }
     }
 
@@ -114,7 +143,7 @@ final class StandaloneSetup
             'secure' => $production, 'httponly' => true, 'samesite' => 'Strict',
         ]);
         if (!session_start()) {
-            throw new \RuntimeException('Session du Setup indisponible.');
+            throw new \RuntimeException('Setup session unavailable.');
         }
         if (!isset($_SESSION['symsvel_setup_csrf'])) {
             $_SESSION['symsvel_setup_csrf'] = bin2hex(random_bytes(32));
@@ -126,47 +155,58 @@ final class StandaloneSetup
         if ($status !== SetupState::PENDING) {
             throw new \RuntimeException('Configuration déjà commencée. Reprenez la phase 2.');
         }
-        $name = trim((string) ($_POST['project_name'] ?? ''));
-        $domain = trim((string) ($_POST['local_domain'] ?? ''));
+        $value = static fn (string $key, string $default = ''): string => SetupForm::submitted($_POST, $key, $default);
+        $name = trim($value('project_name'));
+        $domain = trim($value('local_domain'));
         $metadata = new ProjectMetadata();
-        $metadata->validate($name);
-        $metadata->validateLocalDomain($domain);
-        $databaseUrl = (new DatabaseConnectionConfig())->buildSelectedUrl(
-            (string) ($_POST['db_driver'] ?? 'postgresql'),
-            (string) ($_POST['db_host'] ?? '127.0.0.1'),
-            (string) ($_POST['db_port'] ?? '5432'),
-            (string) ($_POST['db_name'] ?? ''),
-            (string) ($_POST['db_user'] ?? ''),
-            (string) ($_POST['db_password'] ?? ''),
-            (string) ($_POST['db_sqlite_path'] ?? 'var/app.sqlite'),
-        );
+        SetupForm::check('project_name', ['project_name'], static fn () => $metadata->validate($name));
+        SetupForm::check('local_domain', ['local_domain'], static fn () => $metadata->validateLocalDomain($domain));
         $submitted = [];
         foreach (['back', 'bo', 'app', 'front'] as $scope) {
-            $submitted[$scope] = (string) ($_POST['origin_'.$scope] ?? '');
+            $submitted[$scope] = $value('origin_'.$scope);
         }
         $origins = (new ProjectUrlMapping())->normalize($submitted, $production);
+        $repos = [];
+        $setupConfig = new ProductionSetupConfig();
         if ($production) {
-            $repos = [];
-            $setupConfig = new ProductionSetupConfig();
             foreach (['bo', 'app', 'front'] as $scope) {
-                $repos[$scope] = $setupConfig->normalizeRepository((string) ($_POST['repo_'.$scope] ?? ''));
+                $repos[$scope] = SetupForm::check('repository_invalid', ['repo_'.$scope],
+                    static fn () => $setupConfig->normalizeRepository($value('repo_'.$scope)));
             }
             if ($repos['bo'] === '') {
-                throw new \InvalidArgumentException('Le dépôt GitHub du BO est obligatoire en production.');
+                throw new SetupFormError('repository_required', ['repo_bo']);
             }
-            // ProjectChannel belongs to backend/.symsvel, not the workspace
-            // SetupState. A fresh Git clone never contains this ignored file.
+        }
+        $driver = $value('db_driver', 'postgresql');
+        try {
+            $databaseUrl = (new DatabaseConnectionConfig())->buildSelectedUrl(
+                $driver, $value('db_host', '127.0.0.1'), $value('db_port', '5432'),
+                $value('db_name'), $value('db_user'), $value('db_password'),
+                $value('db_sqlite_path', 'var/app.sqlite'),
+            );
+        } catch (\RuntimeException $error) {
+            throw new SetupFormError('db_connection', ['db_driver', 'db_host', 'db_port', 'db_user', 'db_password'], $error);
+        }
+        try {
+            $storage = DocumentStorageSetup::prepare($backend, $value('storage_public_url'), $production);
+        } catch (\InvalidArgumentException $error) {
+            if ($error->getPrevious()?->getMessage() === 'documents.provision.invalid_public_url') {
+                throw new SetupFormError('storage_url', ['storage_public_url'], $error);
+            }
+            throw $error;
+        }
+        if ($production) {
             self::prepareProductionChannel($backend);
-            (new ProductionEnvironmentWriter())->write($backend, $databaseUrl, $domain, $origins, $name);
+            (new ProductionEnvironmentWriter())->write($backend, $databaseUrl, $domain, $origins, $name, $storage);
             $metadata->save($workspace, $name, $domain);
             $setupConfig->save($workspace, $repos);
             (new SetupState())->transition($workspace, SetupState::PENDING, SetupState::RUNNING);
             self::redirect('/prod_settings/admin');
         }
-        self::writeLocalEnvironment($backend, $databaseUrl, $domain, $origins, $name);
+        self::writeLocalEnvironment($backend, $databaseUrl, $domain, $origins, $name, $storage);
         $metadata->save($workspace, $name, $domain);
         // The established Tooling command owns database creation and migrations.
-        self::command($backend, ['symsvel:setup:database', '--no-interaction'], null, 'Préparation de la base');
+        self::command($backend, ['symsvel:setup:database', '--no-interaction'], null, 'Database preparation');
         self::redirect('/setup/admin');
     }
 
@@ -175,7 +215,7 @@ final class StandaloneSetup
     {
         $channelFile = $backend.'/.symsvel/project.json';
         if (is_link($channelFile) || is_link(dirname($channelFile))) {
-            throw new \RuntimeException('Canal projet symbolique interdit.');
+            throw new \RuntimeException('Symlinked project channel refused.');
         }
         if (is_file($channelFile)) {
             // Never replace a channel already established for this deployment.
@@ -185,7 +225,7 @@ final class StandaloneSetup
         $manifest = json_decode((string) file_get_contents($backend.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
         $core = $manifest['require']['symsvel-framework/core'] ?? null;
         if (!is_string($core) || trim($core) === '') {
-            throw new \RuntimeException('Provenance Core absente du Composer du projet.');
+            throw new \RuntimeException('Core provenance missing from project Composer manifest.');
         }
         // The project root manifest is the authority; APP_ENV=prod does not
         // imply stable packages when Choralys is a --dev crash-test.
@@ -193,11 +233,12 @@ final class StandaloneSetup
         ProjectChannel::write($backend, $channel);
     }
 
-    private static function writeLocalEnvironment(string $backend, string $databaseUrl, string $domain, array $origins, string $name): void
+    private static function writeLocalEnvironment(string $backend, string $databaseUrl, string $domain, array $origins, string $name, array $storage = []): void
     {
+        DocumentStorageSetup::assertParameters($storage);
         $path = $backend.'/.env.local';
         if (is_link($path) || (file_exists($path) && !is_file($path))) {
-            throw new \RuntimeException('Configuration locale invalide.');
+            throw new \RuntimeException('Invalid local configuration.');
         }
         $existing = is_file($path) ? (string) file_get_contents($path) : '';
         $lines = preg_split('/\r\n|\n|\r/', $existing) ?: [];
@@ -209,6 +250,7 @@ final class StandaloneSetup
         }
         $keys = ['APP_ENV', 'APP_DEBUG', 'APP_SECRET', 'DATABASE_URL', 'SYMSVEL_CORS_ALLOW_ORIGIN',
             'SYMSVEL_PROJECT_NAME_B64', 'SYMSVEL_BO_DOMAIN', 'SYMSVEL_BACK_ORIGIN', 'SYMSVEL_BO_ORIGIN', 'SYMSVEL_APP_ORIGIN', 'SYMSVEL_FRONT_ORIGIN'];
+        $keys = array_merge($keys, array_keys($storage));
         $lines = array_values(array_filter($lines, static function (string $line) use ($keys): bool {
             foreach ($keys as $key) {
                 if (preg_match('/^\s*'.preg_quote($key, '/').'\s*=/', $line) === 1) {
@@ -220,13 +262,15 @@ final class StandaloneSetup
         $values = ['APP_ENV' => 'dev', 'APP_DEBUG' => '1',
             'APP_SECRET' => $secret ?? bin2hex(random_bytes(32)), 'DATABASE_URL' => $databaseUrl,
             'SYMSVEL_PROJECT_NAME_B64' => base64_encode(trim($name))]
-            + (new ProjectUrlMapping())->environment($origins, $domain);
+            + (new ProjectUrlMapping())->environment($origins, $domain) + $storage;
         foreach ($values as $key => $value) {
-            $lines[] = $key.'='.json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            $lines[] = $key.'='.(array_key_exists($key, $storage)
+                ? DocumentStorageSetup::encode($key, $value)
+                : json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
         }
         $temp = tempnam($backend, '.env-setup-');
         if ($temp === false) {
-            throw new \RuntimeException('Impossible de préparer la configuration locale.');
+            throw new \RuntimeException('Unable to prepare local configuration.');
         }
         try {
             // Local developer and HTTP server can have distinct OS identities.
@@ -234,7 +278,7 @@ final class StandaloneSetup
             if (dirname($temp) !== $backend || !chmod($temp, 0600)
                 || file_put_contents($temp, implode("\n", $lines)."\n") === false
                 || !chmod($temp, 0644) || !rename($temp, $path)) {
-                throw new \RuntimeException('Impossible de publier la configuration locale.');
+                throw new \RuntimeException('Unable to publish local configuration.');
             }
         } finally {
             if (is_file($temp)) {
@@ -245,13 +289,23 @@ final class StandaloneSetup
 
     private static function finish(string $backend, string $workspace, bool $production, string $status): never
     {
-        $action = (string) ($_POST['setup_action'] ?? '');
+        $action = SetupForm::submitted($_POST, 'setup_action');
         if ($production) {
             if (!in_array($action, ['doctrine', 'dump', 'complete'], true)) {
                 self::abort(400, 'Action invalide.');
             }
             if ($status === SetupState::RUNNING && $action === 'complete') {
                 throw new \RuntimeException('Initialisation de la base encore nécessaire.');
+            }
+            // Validate user input before migrations, imports and account creation.
+            $repositories = (new ProductionSetupConfig())->read($workspace) ?? [];
+            $configured = array_filter($repositories, static fn (string $url): bool => $url !== '');
+            $token = trim(SetupForm::submitted($_POST, 'github_token'));
+            if ($configured !== [] && $token === '') {
+                throw new SetupFormError('github_token', ['github_token']);
+            }
+            if ($action === 'doctrine') {
+                self::validateAdministrator();
             }
             if ($status === SetupState::RUNNING) {
                 if ($action === 'doctrine') {
@@ -261,7 +315,7 @@ final class StandaloneSetup
                     if (!is_array($upload) || ($upload['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK
                         || !is_uploaded_file((string) ($upload['tmp_name'] ?? ''))
                         || strtolower((string) pathinfo((string) ($upload['name'] ?? ''), PATHINFO_EXTENSION)) !== 'sql') {
-                        throw new \RuntimeException('Dump SQL texte invalide ou absent.');
+                        throw new SetupFormError('dump_sql', ['dump_sql']);
                     }
                     $databaseUrl = self::configuredDatabase($backend);
                     (new ProductionDumpImporter())->import($backend, $databaseUrl, (string) $upload['tmp_name']);
@@ -271,26 +325,14 @@ final class StandaloneSetup
             if ($action === 'doctrine') {
                 self::provision($backend);
             }
-            self::command($backend, ['symsvel:admins:bootstrap:verify', '--no-interaction'], null, 'Vérification administrateur');
-            $repositories = (new ProductionSetupConfig())->read($workspace) ?? [];
-            $configured = array_filter($repositories, static fn (string $url): bool => $url !== '');
-            $token = trim((string) ($_POST['github_token'] ?? ''));
-            if ($configured !== [] && $token === '') {
-                throw new \RuntimeException('Jeton GitHub Actions:write requis pour déclencher les CD des interfaces.');
-            }
-            $messages = (new ProductionCdDispatcher())->dispatch($repositories, $token);
-            // A rejected dispatch is retryable, without recreating the database.
-            // GitHub's 204 only confirms queuing, not a successful publication.
-            if ($configured !== [] && (count($messages) !== count($configured)
-                || array_any($messages, static fn (string $message): bool => !str_contains($message, ' : CD demandée à GitHub')))) {
-                throw new \RuntimeException('Une CD GitHub a refusé le déclenchement. Le Setup reste ouvert pour une reprise.');
-            }
+            self::command($backend, ['symsvel:admins:bootstrap:verify', '--no-interaction'], null, 'Administrator verification');
+            $messages = (new ProductionCdDispatcher())->dispatchRequired($repositories, $token);
             (new SetupState())->transition($workspace, SetupState::DATABASE_READY, SetupState::COMPLETED);
             @unlink($workspace.'/.symsvel/setup-error.log');
             // Remove the native setup code only from this deployed production checkout.
             // The persistent completed state also prevents reopening after a future git pull.
             if (is_file(__FILE__) && !@unlink(__FILE__)) {
-                $messages[] = 'Suppression du bootstrap impossible : accès fermé par setup.json, vérifiez les permissions.';
+                $messages[] = 'Unable to remove Setup bootstrap: access is locked by setup.json; check permissions.';
             }
             $body = '<p>Backend initialisé. Le Setup est fermé sur ce serveur.</p><h2>Déploiement des interfaces</h2>';
             foreach ($messages as $message) {
@@ -302,10 +344,13 @@ final class StandaloneSetup
         if (!in_array($action, ['provision', 'complete'], true)) {
             self::abort(400, 'Action invalide.');
         }
+        SetupForm::check('setup.documents.writer_handoff', [],
+            static fn () => DocumentStorageSetup::assertLocalWriter($backend, DocumentStorageSetup::localWriterUid()));
         if ($action === 'provision') {
+            self::validateAdministrator();
             self::provision($backend);
         }
-        self::command($backend, ['symsvel:setup:complete', '--no-interaction'], null, 'Finalisation du Setup');
+        self::command($backend, ['symsvel:setup:complete', '--no-interaction'], null, 'Setup finalization');
         self::page('Installation terminée', '<p>SymSvel est installé. Vous pouvez ouvrir le Back-office.</p>');
     }
 
@@ -313,52 +358,58 @@ final class StandaloneSetup
     {
         $env = (string) file_get_contents($backend.'/.env.local');
         if (preg_match('/^DATABASE_URL=(.+)$/m', $env, $match) !== 1) {
-            throw new \RuntimeException('DATABASE_URL absent.');
+            throw new \RuntimeException('Missing DATABASE_URL.');
         }
         $url = json_decode($match[1], true, 512, JSON_THROW_ON_ERROR);
         if (!is_string($url)) {
-            throw new \RuntimeException('DATABASE_URL invalide.');
+            throw new \RuntimeException('Invalid DATABASE_URL.');
         }
         return $url;
     }
 
-    private static function provision(string $backend): void
+    private static function validateAdministrator(): void
     {
-        $email = trim((string) ($_POST['admin_email'] ?? ''));
-        $password = (string) ($_POST['admin_password'] ?? '');
-        if (!hash_equals($password, (string) ($_POST['admin_password_confirmation'] ?? ''))) {
-            throw new \InvalidArgumentException('Les mots de passe ne correspondent pas.');
+        $email = trim(SetupForm::submitted($_POST, 'admin_email'));
+        $password = SetupForm::submitted($_POST, 'admin_password');
+        if (!hash_equals($password, SetupForm::submitted($_POST, 'admin_password_confirmation'))) {
+            throw new SetupFormError('password_confirmation', ['admin_password', 'admin_password_confirmation']);
         }
         (new PendingAdministrator())->validate($email, $password);
+    }
+
+    private static function provision(string $backend): void
+    {
+        $email = trim(SetupForm::submitted($_POST, 'admin_email'));
+        $password = SetupForm::submitted($_POST, 'admin_password');
         $accepted = (string) ($_SERVER['HTTP_ACCEPT_LANGUAGE'] ?? 'fr');
         $language = strtolower(explode('-', explode(',', str_replace('_', '-', $accepted))[0])[0]);
         if (preg_match('/^[a-z]{2,4}$/D', $language) !== 1) {
             $language = 'fr';
         }
         self::command($backend, ['symsvel:languages:bootstrap:stdin', '--no-interaction'],
-            json_encode(['language' => $language], JSON_THROW_ON_ERROR), 'Initialisation langue');
+            json_encode(['language' => $language], JSON_THROW_ON_ERROR), 'Language initialization');
         self::command($backend, ['symsvel:admins:bootstrap:stdin', '--no-interaction'],
             json_encode(['email' => $email, 'password' => $password, 'language' => $language], JSON_THROW_ON_ERROR),
-            'Création administrateur');
+            'Administrator creation');
     }
 
     private static function command(string $backend, array $args, ?string $stdin, string $label): void
     {
         if (!class_exists(PhpCliExecutableResolver::class)) {
-            throw new \RuntimeException('Version de Tooling incompatible avec le Setup. Mettez à jour Tooling sur le canal du projet.');
+            throw new \RuntimeException('Tooling version incompatible with Setup. Update Tooling on the project channel.');
         }
         $php = PhpCliExecutableResolver::resolve();
         // Child commands can print more than a pipe buffer. A private temporary
         // output file avoids blocking FPM while we wait for their completion.
         $log = tempnam(sys_get_temp_dir(), 'symsvel-setup-command-');
         if ($log === false) {
-            throw new \RuntimeException($label.' : sortie de commande indisponible.');
+            throw new \RuntimeException($label.': command output unavailable.');
         }
         try {
             $process = proc_open(array_merge([$php, 'bin/console'], $args),
                 [0 => ['pipe', 'r'], 1 => ['file', $log, 'w'], 2 => ['redirect', 1]], $pipes, $backend);
             if (!is_resource($process)) {
-                throw new \RuntimeException($label.' : commande indisponible.');
+                throw new \RuntimeException($label.': command unavailable.');
             }
             if ($stdin !== null) {
                 fwrite($pipes[0], $stdin);
@@ -367,7 +418,7 @@ final class StandaloneSetup
             $exit = proc_close($process);
             if ($exit !== 0) {
                 self::recordCommandFailure($backend, $args, $exit, $log, $stdin);
-                throw new \RuntimeException($label.' échouée. Consultez le journal privé .symsvel/setup-error.log, puis reprenez le Setup.');
+                throw new \RuntimeException($label.' failed. Check the private .symsvel/setup-error.log, then resume Setup.');
             }
         } finally {
             @unlink($log);
@@ -407,86 +458,119 @@ final class StandaloneSetup
         }
     }
 
-    private static function configurationPage(string $backend, bool $production): void
+    private static function configurationPage(string $backend, bool $production, array $values = [], ?SetupFormError $error = null): void
     {
+        $input = static fn (string $label, string $key, string $default, bool $required, string $type = 'text', string $extra = ''): string =>
+            self::input($label, $key, $default, $required, $type, $extra, $values, $error);
         $csrf = self::esc((string) $_SESSION['symsvel_setup_csrf']);
         $scheme = $production ? 'https' : 'http';
         $domainPlaceholder = $production ? 'exemple.fr' : 'xt.localhost';
-        $body = '<p>Phase 1/2 : configurez votre projet et sa base de données.</p>'
-            .'<form method="post"><input type="hidden" name="_token" value="'.$csrf.'">'
-            .self::input('Nom du projet', 'project_name', '', true)
-            .self::input('Domaine du projet (sans protocole)', 'local_domain', $domainPlaceholder, true);
+        $body = self::formNotice($error).'<p>Phase 1/2 : configurez votre projet et sa base de données.</p>'
+            .'<form method="post" novalidate><input type="hidden" name="_token" value="'.$csrf.'">'
+            .$input('Nom du projet', 'project_name', '', true)
+            .$input('Domaine du projet (sans protocole)', 'local_domain', $domainPlaceholder, true);
         $body .= '<fieldset><legend>Origines HTTP réelles des composants</legend><p>Les URL définissent les CORS, pas les dossiers.</p>';
+        $domain = strtolower(trim(SetupForm::displayValue($values, 'local_domain', $domainPlaceholder)));
         foreach (['back' => 'Back (API)', 'bo' => 'Back-office', 'app' => 'Application', 'front' => 'Front public'] as $scope => $label) {
-            $body .= self::input($label, 'origin_'.$scope, '', in_array($scope, ['back', 'bo'], true), 'url', ' data-origin-scope="'.$scope.'"');
+            $key = 'origin_'.$scope;
+            $suggested = $domain === '' ? '' : $scheme.'://'.($scope === 'front' ? 'www' : $scope).'.'.$domain;
+            // Keep a submitted customization (including an explicitly empty
+            // optional origin) but do not freeze an unchanged suggestion.
+            $manual = array_key_exists($key, $values)
+                && SetupForm::displayValue($values, $key, '') !== $suggested;
+            $body .= $input($label, $key, $suggested, in_array($scope, ['back', 'bo'], true), 'url',
+                ' data-origin-scope="'.$scope.'"'.($manual ? ' data-manual="1"' : ''));
         }
-        $body .= '</fieldset><fieldset><legend>Base de données</legend>'
-            .'<label for="db_driver">SGBD</label><select id="db_driver" name="db_driver">'
-            .'<option value="postgresql">PostgreSQL</option><option value="mysql">MySQL</option>'
-            .'<option value="mariadb">MariaDB</option><option value="sqlite">SQLite</option></select>'
+        $body .= '</fieldset>';
+        if (DocumentStorageSetup::available()) {
+            $body .= '<fieldset><legend>'.self::esc(DocumentStorageSetup::text('setup.documents.title')).'</legend>'
+                .$input(DocumentStorageSetup::text('setup.documents.public_url'), 'storage_public_url', '', false, 'url')
+                .'<p>'.self::esc(DocumentStorageSetup::text('setup.documents.help')).'</p></fieldset>';
+        }
+        $body .= '<fieldset><legend>Base de données</legend>'
+            .'<label for="db_driver">SGBD</label><select id="db_driver" name="db_driver"'.self::errorAttributes('db_driver', $error).'>';
+        $driver = SetupForm::displayValue($values, 'db_driver', 'postgresql');
+        foreach (['postgresql' => 'PostgreSQL', 'mysql' => 'MySQL', 'mariadb' => 'MariaDB', 'sqlite' => 'SQLite'] as $key => $label) {
+            $body .= '<option value="'.$key.'"'.($driver === $key ? ' selected' : '').'>'.$label.'</option>';
+        }
+        $body .= '</select>'.self::fieldNotice('db_driver', $error)
             .'<div id="server_fields">'
-            .self::input('Hôte', 'db_host', '127.0.0.1', true)
-            .self::input('Port', 'db_port', '5432', true)
-            .self::input('Base', 'db_name', '', true)
-            .self::input('Utilisateur', 'db_user', '', true)
-            .self::input('Mot de passe BDD (facultatif)', 'db_password', '', false, 'password')
+            .$input('Hôte', 'db_host', '127.0.0.1', true)
+            .$input('Port', 'db_port', '5432', true)
+            .$input('Base', 'db_name', '', true)
+            .$input('Utilisateur', 'db_user', '', true)
+            .$input('Mot de passe BDD (facultatif)', 'db_password', '', false, 'password')
             .'</div><div id="sqlite_fields" hidden>'
-            .self::input('Fichier SQLite relatif au backend', 'db_sqlite_path', 'var/app.sqlite', false)
+            .$input('Fichier SQLite relatif au backend', 'db_sqlite_path', 'var/app.sqlite', false)
             .'</div></fieldset>';
         if ($production) {
             $body .= '<fieldset><legend>Dépôts GitHub du projet</legend>';
             $suggested = (new ProductionSetupConfig())->suggestions($backend);
             foreach (['bo' => 'Back-office', 'app' => 'Application', 'front' => 'Front public'] as $scope => $label) {
-                $body .= self::input($label, 'repo_'.$scope, (string) $suggested[$scope], $scope === 'bo', 'url');
+                $body .= $input($label, 'repo_'.$scope, (string) $suggested[$scope], $scope === 'bo', 'url');
             }
             $body .= '</fieldset>';
         }
         $body .= '<button type="submit">Continuer</button></form>';
         $body .= '<script>(()=>{const d=document.getElementById("local_domain"),driver=document.getElementById("db_driver"),ports=document.getElementById("db_port");'
             .'const origins=document.querySelectorAll("[data-origin-scope]");'
-            .'origins.forEach(i=>i.addEventListener("input",()=>i.dataset.manual="1"));'
-            .'function suggest(){const base=d.value.trim().toLowerCase();origins.forEach(i=>{if(i.dataset.manual)return;'
-            .'const scope=i.dataset.originScope;i.value=base?"'.$scheme.'://"+(scope==="front"?"www":scope)+"."+base:""})}'
-            .'d.addEventListener("input",suggest);suggest();'
-            .'function db(){const sqlite=driver.value==="sqlite";document.getElementById("server_fields").hidden=sqlite;'
+            .'function suggested(i){const base=d.value.trim().toLowerCase(),scope=i.dataset.originScope;'
+            .'return base?"'.$scheme.'://"+(scope==="front"?"www":scope)+"."+base:""}'
+            .'origins.forEach(i=>i.addEventListener("input",()=>{'
+            .'if(i.value===suggested(i)){delete i.dataset.manual}else{i.dataset.manual="1"}}));'
+            .'function suggest(){origins.forEach(i=>{if(!i.dataset.manual)i.value=suggested(i)})}'
+            .'d.addEventListener("input",suggest);d.addEventListener("change",suggest);suggest();'
+            .'function db(resetPort){const sqlite=driver.value==="sqlite";document.getElementById("server_fields").hidden=sqlite;'
             .'document.getElementById("sqlite_fields").hidden=!sqlite;'
             .'document.querySelectorAll("#server_fields input").forEach(i=>i.disabled=sqlite);'
-            .'ports.value=driver.value==="postgresql"?"5432":"3306"}'
-            .'driver.addEventListener("change",db);db()})();</script>';
-        self::page('Installation SymSvel', $body);
+            .'document.querySelectorAll("#sqlite_fields input").forEach(i=>i.disabled=!sqlite);'
+            .'if(resetPort)ports.value=driver.value==="postgresql"?"5432":"3306"}'
+            .'driver.addEventListener("change",()=>db(true));db(false)})();</script>';
+        self::page('Installation SymSvel', $body, $error === null ? 200 : 422);
     }
 
-    private static function administratorPage(bool $production, string $status): void
+    private static function administratorPage(bool $production, string $status, string $backend, array $values = [], ?SetupFormError $error = null): void
     {
         $csrf = self::esc((string) $_SESSION['symsvel_setup_csrf']);
-        $body = '<p>Phase 2/2 : finalisation de l’installation.</p>'
-            .'<form method="post" enctype="multipart/form-data"><input type="hidden" name="_token" value="'.$csrf.'">';
+        $action = SetupForm::displayValue($values, 'setup_action', $production ? 'doctrine' : 'provision');
+        if (!$production && $error === null) {
+            try {
+                DocumentStorageSetup::assertLocalWriter($backend, DocumentStorageSetup::localWriterUid());
+            } catch (\InvalidArgumentException $writerError) {
+                $error = new SetupFormError('setup.documents.writer_handoff', [], $writerError);
+            }
+        }
+        $primaryError = $action === 'complete' ? null : $error;
+        $input = static fn (string $label, string $key, string $default, bool $required, string $type = 'text', string $extra = ''): string =>
+            self::input($label, $key, $default, $required, $type, $extra, $values, $primaryError);
+        $body = self::formNotice($error).'<p>Phase 2/2 : finalisation de l’installation.</p>';
+        $body .= '<form method="post" novalidate enctype="multipart/form-data"><input type="hidden" name="_token" value="'.$csrf.'">';
         if ($production) {
             $body .= '<fieldset><legend>Initialisation BDD</legend>'
-                .'<label><input type="radio" name="setup_action" value="doctrine" checked>Migrations Doctrine et premier administrateur</label>'
-                .'<label><input type="radio" name="setup_action" value="dump">Importer un dump SQL avec administrateur existant</label>'
+                .'<label><input type="radio" name="setup_action" value="doctrine"'.($action !== 'dump' ? ' checked' : '').'>Migrations Doctrine et premier administrateur</label>'
+                .'<label><input type="radio" name="setup_action" value="dump"'.($action === 'dump' ? ' checked' : '').'>Importer un dump SQL avec administrateur existant</label>'
                 .'</fieldset>';
         } else {
             $body .= '<input type="hidden" name="setup_action" value="provision">';
         }
         $body .= '<div id="admin_fields">'
-            .self::input('E-mail administrateur', 'admin_email', '', false, 'email')
-            .self::input('Mot de passe administrateur', 'admin_password', '', false, 'password', ' autocomplete="new-password" maxlength="1024" aria-describedby="setup-password-feedback"')
+            .$input('E-mail administrateur', 'admin_email', '', false, 'email')
+            .$input('Mot de passe administrateur', 'admin_password', '', false, 'password', ' autocomplete="new-password" maxlength="1024" aria-describedby="setup-password-feedback"')
             .self::passwordFeedback()
-            .self::input('Confirmer le mot de passe', 'admin_password_confirmation', '', false, 'password', ' autocomplete="new-password" maxlength="1024"')
+            .$input('Confirmer le mot de passe', 'admin_password_confirmation', '', false, 'password', ' autocomplete="new-password" maxlength="1024"')
             .'</div>';
         if ($production) {
-            $body .= '<div id="dump_fields" hidden><label>Dump SQL texte <input type="file" name="dump_sql" accept=".sql" disabled></label></div>'
+            $body .= '<div id="dump_fields" hidden><label for="dump_sql">Dump SQL texte</label><input id="dump_sql" type="file" name="dump_sql" accept=".sql" disabled'.self::errorAttributes('dump_sql', $primaryError).'>'.self::fieldNotice('dump_sql', $primaryError).'</div>'
                 .'<fieldset><legend>CD GitHub</legend>'
-                .self::input('PAT temporaire Actions:write (non conservé)', 'github_token', '', false, 'password')
+                .$input('PAT temporaire Actions:write (non conservé)', 'github_token', '', false, 'password')
                 .'<p>Les CD deploy.yml des dépôts BO, App et Front seront déclenchées sur main.</p></fieldset>';
         }
         $body .= '<button type="submit">Finaliser</button></form>';
         if ($status === SetupState::DATABASE_READY) {
-            $body .= '<form method="post"><input type="hidden" name="_token" value="'.$csrf.'">'
+            $body .= '<form method="post" novalidate><input type="hidden" name="_token" value="'.$csrf.'">'
                 .'<input type="hidden" name="setup_action" value="complete">';
             if ($production) {
-                $body .= self::input('PAT Actions:write pour relancer les CD', 'github_token', '', false, 'password');
+                $body .= self::input('PAT Actions:write pour relancer les CD', 'github_token', '', false, 'password', '', [], $action === 'complete' ? $error : null, 'complete_github_token');
             }
             $body .= '<button type="submit">Reprendre la finalisation sans réinitialiser la base</button></form>';
         }
@@ -494,10 +578,11 @@ final class StandaloneSetup
             $body .= '<script>(()=>{const radios=document.querySelectorAll("input[name=setup_action]");'
                 .'function show(){const dump=document.querySelector("input[name=setup_action]:checked").value==="dump";'
                 .'document.getElementById("admin_fields").hidden=dump;document.getElementById("dump_fields").hidden=!dump;'
-                .'document.querySelectorAll("#dump_fields input").forEach(i=>i.disabled=!dump)}'
+                .'document.querySelectorAll("#dump_fields input").forEach(i=>i.disabled=!dump);'
+                .'document.querySelectorAll("#admin_fields input").forEach(i=>i.disabled=dump)}'
                 .'radios.forEach(i=>i.addEventListener("change",show));show()})();</script>';
         }
-        self::page('Initialisation du projet', $body);
+        self::page('Initialisation du projet', $body, $values !== [] && $error !== null ? 422 : 200);
     }
 
     private static function passwordFeedback(): string
@@ -548,12 +633,44 @@ final class StandaloneSetup
 HTML;
     }
 
-    private static function input(string $label, string $key, string $value, bool $required,
-        string $type = 'text', string $extra = ''): string
+    private static function formNotice(?SetupFormError $error): string
     {
-        return '<label for="'.self::esc($key).'">'.self::esc($label).'</label>'
-            .'<input id="'.self::esc($key).'" name="'.self::esc($key).'" type="'.self::esc($type).'"'
-            .' value="'.self::esc($value).'"'.($required ? ' required' : '').$extra.'>';
+        if ($error === null) {
+            return '';
+        }
+        return '<div class="form-errors" role="alert"><strong>'.self::esc(SetupForm::text('summary')).'</strong>'
+            .'<p>'.self::esc(SetupForm::text($error->messageKey)).'</p>'
+            .'<p>'.self::esc(SetupForm::text('secrets_retry')).'</p></div>';
+    }
+
+    private static function errorAttributes(string $key, ?SetupFormError $error, ?string $id = null): string
+    {
+        return $error !== null && in_array($key, $error->fields, true)
+            ? ' aria-invalid="true" aria-describedby="'.self::esc(($id ?? $key).'-error').'"'
+            : '';
+    }
+
+    private static function fieldNotice(string $key, ?SetupFormError $error, ?string $id = null): string
+    {
+        return $error !== null && in_array($key, $error->fields, true)
+            ? '<p class="field-error" id="'.self::esc(($id ?? $key).'-error').'">'.self::esc(SetupForm::text($error->messageKey)).'</p>'
+            : '';
+    }
+
+    private static function input(string $label, string $key, string $value, bool $required,
+        string $type = 'text', string $extra = '', array $values = [], ?SetupFormError $error = null, ?string $id = null): string
+    {
+        $id ??= $key;
+        $value = SetupForm::displayValue($values, $key, $value, $type);
+        $attributes = self::errorAttributes($key, $error, $id);
+        if ($attributes !== '' && preg_match('/ aria-describedby="([^"]+)"/', $extra, $matches)) {
+            $extra = str_replace($matches[0], '', $extra);
+            $attributes = str_replace('aria-describedby="', 'aria-describedby="'.$matches[1].' ', $attributes);
+        }
+        return '<label for="'.self::esc($id).'">'.self::esc($label).'</label>'
+            .'<input id="'.self::esc($id).'" name="'.self::esc($key).'" type="'.self::esc($type).'"'
+            .' value="'.self::esc($value).'"'.($required ? ' required' : '').$extra.$attributes.'>'
+            .self::fieldNotice($key, $error, $id);
     }
 
     private static function page(string $title, string $body, int $status = 200): never
@@ -568,6 +685,7 @@ HTML;
             .'label{display:block;margin-top:1rem}input:not([type=radio]):not([type=file]),select{display:block;box-sizing:border-box;width:100%;padding:.65rem;margin-top:.3rem}'
             .'button{background:#225c99;color:white;border:0;border-radius:6px;padding:.8rem 1.3rem;cursor:pointer}'
             .'.password-feedback{font-size:.875rem;margin-top:.75rem}.password-feedback ul{list-style:none;padding:0;margin:.5rem 0}.password-feedback li{color:#b42318;margin:.3rem 0}.password-feedback li.met{color:#16734a}.rule-mark{display:inline-block;width:1.3em}.password-strength{display:flex;gap:.3rem}.password-strength span{height:.4rem;flex:1;background:#dbe2e7;border-radius:.2rem}.password-strength[data-score="1"] .filled{background:#b42318}.password-strength[data-score="2"] .filled{background:#a15c00}.password-strength[data-score="3"] .filled{background:#527c35}.password-strength[data-score="4"] .filled{background:#16734a}'
+            .'.form-errors{border:1px solid #b42318;border-radius:8px;background:#fff2f0;padding:1rem;margin:1rem 0;color:#8f2018}.form-errors p{margin:.5rem 0 0}.field-error{font-size:.875rem;color:#b42318;margin:.35rem 0}[aria-invalid="true"]{border:2px solid #b42318;background:#fff7f6}'
             .'[hidden]{display:none!important}</style></head><body><main><h1>'.self::esc($title).'</h1>'.$body.'</main></body></html>';
         exit;
     }

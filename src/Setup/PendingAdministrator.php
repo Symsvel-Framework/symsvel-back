@@ -14,7 +14,7 @@ final class PendingAdministrator
     {
         $email = trim($email);
         if (filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 254) {
-            throw new \InvalidArgumentException('Adresse e-mail administrateur invalide.');
+            throw new SetupFormError('admin_email', ['admin_email']);
         }
         // Same new-password contract as Auth, independent of the Symfony kernel.
         if (strlen($plainPassword) > 1024 || str_contains($plainPassword, "\0")
@@ -23,7 +23,7 @@ final class PendingAdministrator
             || preg_match('/\p{Ll}/u', $plainPassword) !== 1
             || preg_match('/\p{Nd}/u', $plainPassword) !== 1
             || preg_match('/[\p{P}\p{S}]/u', $plainPassword) !== 1) {
-            throw new \InvalidArgumentException('Choisissez un mot de passe de 12 caractères minimum, avec une majuscule, une minuscule, un chiffre et un caractère spécial.');
+            throw new SetupFormError('admin_password', ['admin_password']);
         }
 
     }
@@ -37,7 +37,7 @@ final class PendingAdministrator
         $path = $directory.'/pending-admin.json';
         if (is_link($directory) || !is_dir($directory)
             || is_link($path) || (file_exists($path) && !is_file($path))) {
-            throw new \RuntimeException('Stockage temporaire administrateur invalide.');
+            throw new \RuntimeException('Invalid temporary administrator storage.');
         }
 
         if (is_file($path)) {
@@ -57,13 +57,13 @@ final class PendingAdministrator
         ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT)."\n";
         $temporary = tempnam($directory, '.pending-admin-');
         if ($temporary === false) {
-            throw new \RuntimeException('Impossible de préparer les données administrateur.');
+            throw new \RuntimeException('Unable to prepare administrator data.');
         }
         try {
             if (!chmod($temporary, 0600)
                 || file_put_contents($temporary, $payload) === false
                 || !rename($temporary, $path)) {
-                throw new \RuntimeException('Impossible de stocker les données administrateur.');
+                throw new \RuntimeException('Unable to store administrator data.');
             }
         } finally {
             if (is_file($temporary)) {
@@ -77,7 +77,7 @@ final class PendingAdministrator
     {
         $path = $workspace.'/.symsvel/pending-admin.json';
         if (is_link($workspace.'/.symsvel') || is_link($path) || !is_file($path)) {
-            throw new \RuntimeException('Données administrateur temporaires introuvables.');
+            throw new \RuntimeException('Temporary administrator data not found.');
         }
         $payload = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
         if (!is_array($payload) || ($payload['schema'] ?? null) !== 1
@@ -86,7 +86,7 @@ final class PendingAdministrator
             || !is_string($payload['password_hash'] ?? null)
             || password_get_info($payload['password_hash'])['algoName'] !== 'argon2id'
             || ($payload['initial_role'] ?? null) !== 'developer') {
-            throw new \RuntimeException('Données administrateur temporaires invalides.');
+            throw new \RuntimeException('Invalid temporary administrator data.');
         }
 
         return $payload;
@@ -96,10 +96,10 @@ final class PendingAdministrator
     {
         $path = $workspace.'/.symsvel/pending-admin.json';
         if (is_link($path)) {
-            throw new \RuntimeException('Lien symbolique interdit pour les données administrateur.');
+            throw new \RuntimeException('Symlinked administrator data refused.');
         }
         if (is_file($path) && !unlink($path)) {
-            throw new \RuntimeException('Impossible de supprimer les données administrateur temporaires.');
+            throw new \RuntimeException('Unable to delete temporary administrator data.');
         }
     }
 }

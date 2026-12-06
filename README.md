@@ -21,7 +21,7 @@ Squelette applicatif Symfony 8.1 / PHP 8.4 de SymSvel Framework (`symsvel-framew
 
 ## Distribution stable et documentation développeur
 
-Cette promotion stable requiert **Core v1.2.1 ou compatible** et **Tooling v1.4.0 ou compatible**. Tooling fournit notamment le résolveur PHP CLI du bootstrap natif, la mise à jour du squelette Back et l'assemblage des guides développeur. Le `composer.lock` doit être régénéré par Composer avec ces versions stables, audité et validé par la CI avant publication.
+Cette promotion stable requiert **Core v1.3.0 ou compatible** et **Tooling v1.5.0 ou compatible**. Tooling fournit notamment le résolveur PHP CLI du bootstrap natif, la mise à jour du squelette Back et l'assemblage des guides développeur. Le `composer.lock` doit être régénéré par Composer avec ces versions stables, audité et validé par la CI avant publication.
 
 ## Configuration des environnements du projet
 
@@ -133,3 +133,36 @@ Ce dépôt est distribué sous [licence MIT](LICENSE). Le code peut être utilis
 SymSvel est un projet en cours de développement. Pour contribuer, proposer une amélioration ou échanger avec le mainteneur : **[xavier@xavier-tezza.fr](mailto:xavier@xavier-tezza.fr)**.
 
 SymSvel vous est utile et vous souhaitez me remercier ? **Offrez-moi une bière ! 🍺** (lien PayPal à compléter avant l'ouverture publique).
+
+## Test environment secret / Secret de l'environnement de test
+
+FR : `.env.test` contient une valeur publique déterministe réservée aux tests Symfony, d'au moins 32 caractères, compatible avec les contrôles cryptographiques des modules OAuth. Ne jamais utiliser cette valeur hors de `APP_ENV=test`. Le Setup continue de générer le secret propre au projet ; aucun secret Meta ou Google n'est nécessaire pour l'inventaire des commandes Symfony.
+
+EN: `.env.test` contains a public deterministic Symfony test-only fixture of at least 32 characters, compatible with OAuth module cryptographic checks. Never reuse it outside `APP_ENV=test`. Setup still generates the project's own secret; Symfony command discovery does not require Meta or Google credentials.
+
+## Project-aware QA / QA adaptée au projet
+
+FR : les tests du Back lisent le canal natif dans `.symsvel/project.json` ; le squelette sans canal conserve les contraintes stables de distribution. En `--dev`, Core et Tooling doivent être verrouillés sur `dev-dev`. La fraîcheur du lock et les références Git/dist restent contrôlées dans les deux cas. Le test du conteneur Mailer exige les cinq transports natifs sans interdire ceux apportés par les modules (par exemple Brevo). Le test de configuration native et le refus explicite d'un DSN absent restent inchangés.
+
+EN: Back tests read the native channel in `.symsvel/project.json`; the skeleton without a channel retains stable distribution constraints. In `--dev`, Core and Tooling must be locked to `dev-dev`. Lock freshness and Git/dist references remain checked in both cases. The Mailer container test requires all five native transports while allowing module-provided transports (for example Brevo). Native configuration and explicit missing-DSN rejection checks remain unchanged.
+
+### CD initiale du backend / Initial backend CD
+
+Le squelette fournit `.github/workflows/deploy.yml.stub` : adaptez le chemin de destination et les secrets SSH, renommez en `deploy.yml` dans le projet et déclenchez manuellement sur `main` pour installer un backend vierge avant `/prod_settings`. Une production déjà installée suit le mode incrémental avec maintenance confirmée. Voir [le guide de livraison](docs/guides/05-deployment/03-livraison.md).
+
+The inactive backend CD stub automates the first locked installation on an empty SSH target before production Setup. Configure the destination and SSH secrets, then activate it in the project only. Existing production installations use the documented incremental mode with maintenance confirmation.
+
+## Livraison incrémentale / Incremental delivery
+
+FR : le stub CD prend aussi en charge la livraison d'un backend déjà initialisé, sans réinstaller les modules ni relancer le Setup. Voir [le contrat de livraison et de reprise](docs/guides/05-deployment/03-livraison.md).
+
+EN: the stub also supports incremental delivery of an initialized backend, without module installation or Setup replay. See the [deployment and recovery contract](docs/guides/05-deployment/03-livraison.md).
+
+FR : après Setup, les livraisons au push sur main sont opt-in et exigent un hook de maintenance serveur qualifié. La livraison manuelle reste disponible. Voir le [guide](docs/guides/05-deployment/03-livraison.md).
+
+EN: after Setup, main push delivery is opt-in and requires a qualified server maintenance hook. Manual delivery remains available. See the [guide](docs/guides/05-deployment/03-livraison.md).
+
+
+Le squelette ne contient plus `.env.dev`. Le secret runtime appartient au projet et `.env.test` est réservé aux tests. En production, la copie privée reste `secrets/.env`. Voir [ADR 0011](docs/adr/0011-bootstrap-php-natif.md) pour les projets existants et la conservation des données chiffrées.
+
+The skeleton no longer ships `.env.dev`. The runtime secret belongs to the project and `.env.test` is test-only. Production retains the private `secrets/.env` copy. See ADR 0011 for existing projects and encrypted-data preservation.

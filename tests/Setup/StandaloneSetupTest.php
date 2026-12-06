@@ -79,6 +79,36 @@ final class StandaloneSetupTest extends TestCase
         }
     }
 
+    public function testProductionChannelRequiresCoreProvenance(): void
+    {
+        $backend = sys_get_temp_dir().'/symsvel-channel-missing-'.bin2hex(random_bytes(8));
+        self::assertTrue(mkdir($backend, 0700));
+        try {
+            file_put_contents($backend.'/composer.json', '{"require":{}}');
+            $method = new ReflectionMethod(StandaloneSetup::class, 'prepareProductionChannel');
+            $this->expectException(\RuntimeException::class);
+            $this->expectExceptionMessage('Core provenance missing from project Composer manifest.');
+            $method->invoke(null, $backend);
+        } finally {
+            self::assertFileDoesNotExist($backend.'/.symsvel/project.json');
+            @unlink($backend.'/composer.json');
+            @rmdir($backend);
+        }
+    }
+
+    public function testProductionSetupLocksAccessBeforeAttemptingBootstrapRemoval(): void
+    {
+        $source = (string) file_get_contents(dirname(__DIR__, 2).'/src/Setup/StandaloneSetup.php');
+        $completed = strpos($source, 'SetupState::DATABASE_READY, SetupState::COMPLETED');
+        $removal = strpos($source, '@unlink(__FILE__)');
+        $warning = strpos($source, 'Unable to remove Setup bootstrap: access is locked by setup.json; check permissions.');
+        self::assertNotFalse($completed);
+        self::assertNotFalse($removal);
+        self::assertNotFalse($warning);
+        self::assertLessThan($removal, $completed);
+        self::assertLessThan($warning, $removal);
+    }
+
     public function testFrontControllerMustGateRuntimeBeforeSymfonyAutoload(): void
     {
         $front = (string) file_get_contents(dirname(__DIR__, 2).'/public/index.php');

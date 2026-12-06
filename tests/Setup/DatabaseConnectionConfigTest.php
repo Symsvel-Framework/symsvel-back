@@ -72,6 +72,7 @@ final class DatabaseConnectionConfigTest extends TestCase
     public function testRejectsMissingServerVersion(): void
     {
         $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Unrecognized PostgreSQL version.');
         DatabaseConnectionConfig::normalizeServerVersion('');
     }
 

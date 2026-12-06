@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import sqlite3
 import subprocess
 import sys
 import time
@@ -103,6 +104,20 @@ try:
                      "front/build/index.html", "dev-doc/site/index.html"]:
             if not (workspace / path).is_file():
                 raise RuntimeError(f"Expected artifact missing: {path}")
+        # The real dev manifest must install and activate Documents, not merely
+        # resolve Composer. This fixture uses only its own new SQLite database.
+        for space in ("public", "private", "system"):
+            if not (workspace / "storage" / space).is_dir():
+                raise RuntimeError(f"Native storage directory missing: {space}")
+        with sqlite3.connect(workspace / "backend/var/app.sqlite") as db:
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if not {"symsvel_documents", "symsvel_document_deletions"} <= tables:
+                raise RuntimeError("Native Documents migrations missing")
+        bundles = (workspace / "backend/config/bundles.php").read_text(encoding="utf-8")
+        if "DocumentsBundle::class" not in bundles and "DocumentsBundle' " not in bundles and "DocumentsBundle' =>" not in bundles:
+            raise RuntimeError("Native Documents Flex bundle missing")
+        if (workspace / "backend/config/routes/documents.yaml").exists():
+            raise RuntimeError("Unexpected Documents generic route import")
         channel = json.loads((workspace / "backend/.symsvel/project.json").read_text())
         if channel.get("channel") != "dev":
             raise RuntimeError("Project channel was not preserved")

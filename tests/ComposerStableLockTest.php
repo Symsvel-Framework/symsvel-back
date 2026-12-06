@@ -8,7 +8,7 @@ use PHPUnit\Framework\TestCase;
 
 final class ComposerStableLockTest extends TestCase
 {
-    public function testNativeStableDependenciesAreCurrentAndLockIsFresh(): void
+    public function testNativeDependenciesMatchProjectChannelAndLockIsFresh(): void
     {
         $root = dirname(__DIR__);
         $composer = json_decode(
@@ -24,8 +24,16 @@ final class ComposerStableLockTest extends TestCase
             JSON_THROW_ON_ERROR,
         );
 
-        self::assertSame('^1.2.1', $composer['require']['symsvel-framework/core']);
-        self::assertSame('^1.4', $composer['require-dev']['symsvel-framework/tooling']);
+        // The uninstalled Back skeleton has no project metadata and retains
+        // its stable distribution contract. CLI-created projects own their channel.
+        $metadataPath = $root.'/.symsvel/project.json';
+        $metadata = is_file($metadataPath)
+            ? json_decode((string) file_get_contents($metadataPath), true, 512, JSON_THROW_ON_ERROR)
+            : [];
+        $channel = $metadata['channel'] ?? 'stable';
+        self::assertContains($channel, ['stable', 'dev']);
+        self::assertSame($channel === 'dev' ? 'dev-dev' : '^1.3', $composer['require']['symsvel-framework/core']);
+        self::assertSame($channel === 'dev' ? 'dev-dev' : '^1.5', $composer['require-dev']['symsvel-framework/tooling']);
 
         // Equivalent to Composer\Package\Locker::getContentHash(), using
         // Composer's JsonFile::encode($relevantContent, 0) representation.
@@ -47,12 +55,17 @@ final class ComposerStableLockTest extends TestCase
                 $packages,
                 static fn (array $package): bool => ($package['name'] ?? null) === $name,
             ));
-            self::assertCount(1, $matches, $name.' absent du lock');
+            self::assertCount(1, $matches, $name.' missing from lock');
             $package = $matches[0];
             $version = $package['version'];
-            self::assertMatchesRegularExpression('/^v\d+\.\d+\.\d+$/D', $version);
-            $minimum = $name === 'symsvel-framework/tooling' ? '1.4.0' : '1.2.1';
-            self::assertTrue(version_compare(ltrim($version, 'v'), $minimum, '>='), $name.' trop ancien : '.$version);
+            if ($channel === 'dev') {
+                self::assertSame('dev-dev', $version);
+            } else {
+                self::assertMatchesRegularExpression('/^v\d+\.\d+\.\d+$/D', $version);
+                $minimum = $name === 'symsvel-framework/tooling' ? '1.5.0' : '1.3.0';
+                self::assertTrue(version_compare(ltrim($version, 'v'), $minimum, '>='), $name.' version too old: '.$version);
+            }
+            self::assertMatchesRegularExpression('/^[a-f0-9]{40}$/D', $package['source']['reference']);
             self::assertSame($package['source']['reference'], $package['dist']['reference']);
             $slug = substr($name, strlen('symsvel-framework/'));
             self::assertSame(

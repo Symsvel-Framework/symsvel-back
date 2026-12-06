@@ -54,3 +54,6 @@
 /bo/
 /app/
 /front/
+
+# Private production database checkpoints (never commit)
+/.symsvel/transactions/

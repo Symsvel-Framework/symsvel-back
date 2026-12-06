@@ -23,4 +23,31 @@ La CLI récupère les dépendances, installe les modules natifs nécessaires, pr
 
 Si vous configurez un serveur web local, dirigez le document root du backend vers backend/public et les interfaces compilées vers leurs dossiers build. Ne pointez jamais un document root sur la racine du projet.
 
+## Préparer les vhosts et le stockage / Prepare virtual hosts and storage
+
+**FR : le dossier des médias et documents se nomme `storage`, au même niveau que `backend`.** SymSvel le crée automatiquement ; préparez les chemins de vos vhosts dès maintenant, sans créer ce dossier manuellement.
+
+**EN: the media and document directory is named `storage`, alongside `backend`.** SymSvel creates it automatically; prepare your virtual host paths now, without manually creating this directory.
+
+~~~text
+catalogue/
+├── backend/
+│   └── public/
+└── storage/
+    ├── public/
+    ├── private/
+    └── system/
+~~~
+
+| Usage | Chemin / Path |
+| --- | --- |
+| Racine web Back / Back document root | `catalogue/backend/public` |
+| Médias publics / Public media | `catalogue/storage/public` |
+| Documents privés / Private documents | `catalogue/storage/private` |
+| Fichiers internes / Internal files | `catalogue/storage/system` |
+
+**FR :** un vhost dédié (par exemple `http://cdn.catalogue.test`) doit viser exclusivement `storage/public`. Sans URL dédiée, configurez l'alias `/media/` sur le Back vers ce même dossier. Ne jamais exposer `storage`, `storage/private` ni `storage/system` ; désactiver le listing, les liens symboliques et l'exécution de scripts et appliquer les restrictions de service statique du [contrat Setup](../../projets/setup.md). Le wizard ne crée pas vos vhosts. Si votre serveur exige des chemins existants au démarrage, attendez le provisionnement avant d'activer le vhost, mais préparez sa configuration à l'avance.
+
+**EN:** a dedicated virtual host (for example `http://cdn.catalogue.test`) must point exclusively to `storage/public`. Without a dedicated URL, configure the Back `/media/` alias to point to the same directory. Never expose `storage`, `storage/private` or `storage/system`; disable directory listing, symlinks and script execution and apply the static-serving restrictions in the [Setup contract](../../projets/setup.md). The wizard does not create virtual hosts. If the server requires existing paths at startup, activate the virtual host after provisioning, but prepare its configuration in advance.
+
 [Étape suivante : configurer le projet](04-setup-local.md).

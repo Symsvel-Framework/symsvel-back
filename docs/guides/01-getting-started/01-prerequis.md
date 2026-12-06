@@ -17,7 +17,7 @@ Windows natif ne requiert ni WSL2 ni Docker. Pour participer à la qualification
 
 | Outil | Minimum / rôle |
 | --- | --- |
-| PHP CLI et serveur HTTP | PHP 8.4+, extensions requises par Composer, PDO et pilote de votre SGBD |
+| PHP CLI et serveur HTTP | PHP 8.4+, extensions requises par Composer (dont fileinfo pour Documents), PDO et pilote de votre SGBD |
 | Composer | Composer 2 |
 | Git | Récupération des composants et gestion des sources |
 | Node.js et npm | Node 22 recommandé ; compilation des interfaces |
@@ -41,3 +41,5 @@ Pour SQLite, aucun serveur SQL n'est nécessaire ; activez pdo_sqlite. Pour les 
 Préparez également votre serveur web local et vos noms d'hôte (par exemple api.catalogue.test et bo.catalogue.test). Le wizard n'installe pas de serveur web ni ne crée vos hôtes virtuels.
 
 [Étape suivante : installer la CLI](02-cli.md).
+
+FR : vérifier la présence de fileinfo avec `php --ri fileinfo` pour le PHP CLI et dans la configuration PHP HTTP. EN: verify fileinfo with `php --ri fileinfo` for CLI PHP and in HTTP PHP configuration.

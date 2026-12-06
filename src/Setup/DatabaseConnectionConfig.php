@@ -18,34 +18,42 @@ final class DatabaseConnectionConfig
         }
         if ($driver === 'sqlite') {
             if ($sqlitePath === '' || str_contains($sqlitePath, "\0") || str_contains($sqlitePath, "\n") || str_contains($sqlitePath, "\r") || str_contains($sqlitePath, '..') || str_starts_with($sqlitePath, '/') || !preg_match('~^[a-zA-Z0-9_./-]+$~D', $sqlitePath)) {
-                throw new \InvalidArgumentException('Chemin SQLite invalide.');
+                throw new SetupFormError('sqlite_path', ['db_sqlite_path']);
             }
             return 'sqlite:///%kernel.project_dir%/'.ltrim($sqlitePath, '/');
         }
         if (!in_array($driver, ['mysql', 'mariadb'], true)) {
-            throw new \InvalidArgumentException('SGBD non pris en charge.');
+            throw new SetupFormError('db_driver', ['db_driver']);
         }
         $host = trim($host);
         $user = trim($user);
         $database = trim($database);
-        if ($host === '' || strlen($host) > 253 || preg_match('/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/D', $host) !== 1 || str_contains($host, '..')
-            || !ctype_digit($port) || (int) $port < 1 || (int) $port > 65535
-            || $user === '' || $database === '' || strlen($user) > 128 || strlen($database) > 128
-            || preg_match('/[\x00-\x1F\x7F]/', $user.$database.$password) === 1) {
-            throw new \InvalidArgumentException('Paramètres MySQL/MariaDB invalides.');
+        if ($host === '' || strlen($host) > 253 || preg_match('/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/D', $host) !== 1 || str_contains($host, '..')) {
+            throw new SetupFormError('db_host', ['db_host']);
+        }
+        if (!ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
+            throw new SetupFormError('db_port', ['db_port']);
+        }
+        foreach (['db_name' => $database, 'db_user' => $user] as $field => $value) {
+            if ($value === '' || strlen($value) > 128 || preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
+                throw new SetupFormError($field, [$field]);
+            }
+        }
+        if (preg_match('/[\x00-\x1F\x7F]/', $password) === 1) {
+            throw new SetupFormError('db_password', ['db_password']);
         }
         try {
             $pdo = new \PDO(sprintf('mysql:host=%s;port=%d;charset=utf8mb4', $host, (int) $port), $user, $password, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_TIMEOUT => 5]);
             $version = (string) $pdo->query('SELECT VERSION()')->fetchColumn();
         } catch (\PDOException $exception) {
-            throw new \RuntimeException('Connexion MySQL/MariaDB impossible.', 0, $exception);
+            throw new \RuntimeException('Unable to connect to MySQL/MariaDB.', 0, $exception);
         }
         $isMaria = stripos($version, 'mariadb') !== false;
         if (($driver === 'mariadb') !== $isMaria) {
-            throw new \RuntimeException('Le serveur détecté ne correspond pas au SGBD sélectionné.');
+            throw new \RuntimeException('Detected server does not match the selected database engine.');
         }
         if (!preg_match_all('/(\d+\.\d+\.\d+)/', $version, $matches) || $matches[1] === []) {
-            throw new \RuntimeException('Version MySQL/MariaDB non reconnue.');
+            throw new \RuntimeException('Unrecognized MySQL/MariaDB version.');
         }
         // MariaDB may report the compatibility prefix 5.5.5-10.x.y-MariaDB.
         $detectedVersion = $isMaria ? end($matches[1]) : $matches[1][0];
@@ -67,7 +75,7 @@ final class DatabaseConnectionConfig
             $versionNumber = $pdo->query('SHOW server_version_num')->fetchColumn();
             $version = self::normalizeServerVersion((string) $versionNumber);
         } catch (\PDOException $exception) {
-            throw new \RuntimeException('Connexion PostgreSQL impossible. Vérifiez les paramètres et les droits de la base.', 0, $exception);
+            throw new \RuntimeException('Unable to connect to PostgreSQL. Check the connection settings and database permissions.', 0, $exception);
         }
 
         return $url.'?serverVersion='.rawurlencode($version);
@@ -76,7 +84,7 @@ final class DatabaseConnectionConfig
     public static function normalizeServerVersion(string $versionNumber): string
     {
         if (!preg_match('/^[0-9]{5,6}$/D', $versionNumber)) {
-            throw new \RuntimeException('Version PostgreSQL non reconnue.');
+            throw new \RuntimeException('Unrecognized PostgreSQL version.');
         }
         $number = (int) $versionNumber;
         $major = intdiv($number, 10000);
@@ -98,18 +106,18 @@ final class DatabaseConnectionConfig
         if ($host === '' || strlen($host) > 253
             || preg_match('/^(?=.{1,253}$)[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?$/D', $host) !== 1
             || str_contains($host, '..')) {
-            throw new \InvalidArgumentException('Hôte PostgreSQL invalide.');
+            throw new SetupFormError('db_host', ['db_host']);
         }
         if (!ctype_digit($port) || (int) $port < 1 || (int) $port > 65535) {
-            throw new \InvalidArgumentException('Port PostgreSQL invalide.');
+            throw new SetupFormError('db_port', ['db_port']);
         }
-        foreach (['nom de la base' => $database, 'utilisateur' => $user] as $label => $value) {
+        foreach (['db_name' => $database, 'db_user' => $user] as $field => $value) {
             if ($value === '' || strlen($value) > 128 || preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
-                throw new \InvalidArgumentException('Champ PostgreSQL invalide : '.$label.'.');
+                throw new SetupFormError($field, [$field]);
             }
         }
         if (str_contains($password, "\0") || str_contains($password, "\n") || str_contains($password, "\r")) {
-            throw new \InvalidArgumentException('Mot de passe PostgreSQL invalide.');
+            throw new SetupFormError('db_password', ['db_password']);
         }
 
         $credentials = rawurlencode($user);

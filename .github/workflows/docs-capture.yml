@@ -4,7 +4,9 @@ on:
   push:
     branches: [dev]
     paths:
+      - 'src/Setup/StandaloneSetup.php'
       - 'tests/Fixtures/Documentation/render-setup.php'
+      - 'tests/Fixtures/Documentation/check-setup-origins.js'
       - '.github/workflows/docs-capture.yml'
   workflow_dispatch:
 
@@ -42,6 +44,24 @@ jobs:
             esac
             google-chrome --headless --no-sandbox --disable-dev-shm-usage --hide-scrollbars --window-size=1000,$height --screenshot="$RUNNER_TEMP/docs-capture/images/$mode.png" "file://$RUNNER_TEMP/docs-capture/$mode.html"
             test -s "$RUNNER_TEMP/docs-capture/images/$mode.png"
+          done
+      - name: Verify native URL suggestions in Chromium before and after validation errors
+        run: |
+          set -euo pipefail
+          for mode in local-config prod-config local-config-retry prod-config-retry; do
+            php tests/Fixtures/Documentation/render-setup.php "$mode" "$RUNNER_TEMP/docs-capture/backend" > "$RUNNER_TEMP/docs-capture/$mode.html"
+            python - "$RUNNER_TEMP/docs-capture/$mode.html" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          script = Path("tests/Fixtures/Documentation/check-setup-origins.js").read_text()
+          path.write_text(path.read_text().replace("</body>", "<script>" + script + "</script></body>"))
+          PY
+            google-chrome --headless --no-sandbox --disable-dev-shm-usage --dump-dom "file://$RUNNER_TEMP/docs-capture/$mode.html" > "$RUNNER_TEMP/docs-capture/$mode.result.html"
+            if ! grep -q 'data-origin-test="passed"' "$RUNNER_TEMP/docs-capture/$mode.result.html"; then
+              cat "$RUNNER_TEMP/docs-capture/$mode.result.html"
+              exit 1
+            fi
           done
       - uses: actions/upload-artifact@v4
         with:

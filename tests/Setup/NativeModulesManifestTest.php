@@ -24,8 +24,10 @@ final class NativeModulesManifestTest extends TestCase
         self::assertContains('symsvel-framework/module-languages', $manifest['modules']);
         self::assertContains('symsvel-framework/module-countries', $manifest['modules']);
         self::assertContains('symsvel-framework/module-gdpr', $manifest['modules']);
+        self::assertContains('symsvel-framework/module-documents', $manifest['modules']);
         self::assertNotContains('symsvel-framework/module-tracking', $manifest['modules']);
         foreach ($manifest['components'] as $packages) {
+            self::assertNotContains('symsvel-framework/module-documents', $packages);
             self::assertNotContains('symsvel-framework/module-tracking', $packages);
         }
         foreach (['settings', 'mails'] as $dependency) {

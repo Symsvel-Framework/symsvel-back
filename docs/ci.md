@@ -19,9 +19,9 @@ L'audit du lock a détecté neuf avis concernant `twig/twig` (CVE-2026-133763 à
 
 ## Promotion stable du 24/11/2026
 
-Le Back requiert Core `^1.2.1` et Tooling `^1.4`. Régénérer le lock par `composer update symsvel-framework/core symsvel-framework/tooling --with-dependencies --minimal-changes --no-scripts`, puis valider le manifeste et les audits complet et production. Le test `StandaloneSetupPhpCliTest` exige désormais le résolveur PHP CLI dans Tooling stable : une absence est un échec, pas un test ignoré. Le parcours de premier déploiement utilise encore `composer install` avec les dépendances de développement ; `--no-dev` n'est pas validé pour le Setup initial.
+Le Back requiert Core `^1.3` et Tooling `^1.5`. Régénérer le lock par `composer update symsvel-framework/core symsvel-framework/tooling --with-dependencies --minimal-changes --no-scripts`, puis valider le manifeste et les audits complet et production. Le test `StandaloneSetupPhpCliTest` exige désormais le résolveur PHP CLI dans Tooling stable : une absence est un échec, pas un test ignoré. Le parcours de premier déploiement utilise encore `composer install` avec les dépendances de développement ; `--no-dev` n'est pas validé pour le Setup initial.
 
-`ComposerStableLockTest` vérifie explicitement les contraintes du manifeste (`^1.2.1`, `^1.4`), les versions stables minimales (Core 1.2.1, Tooling 1.4.0), le content-hash du lock et la cohérence des références source/dist. Lors d'une promotion, ces assertions doivent être actualisées avec le manifeste et le lock généré par Composer.
+`ComposerStableLockTest` vérifie explicitement les contraintes du manifeste (`^1.3`, `^1.5`), les versions stables minimales (Core 1.3.0, Tooling 1.5.0), le content-hash du lock et la cohérence des références source/dist. Lors d'une promotion, ces assertions doivent être actualisées avec le manifeste et le lock généré par Composer.
 
 Sur dev, le job `windows-installation` exécute la vraie création de projet avec la CLI dev, les deux phases du Setup HTTP en SQLite, les builds BO/App/Front, la documentation et le healthcheck. Le premier succès complet est le [run 45876116082](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/45876116082). La CI ne remplace pas le CT indépendant sur Windows 11 ni la qualification des serveurs HTTP permanents et des autres moteurs SQL.
 
@@ -36,3 +36,72 @@ Dependabot configuration targets `dev` for weekly grouped version updates. Major
 The dev skeleton locks Symfony 8.1.12, Doctrine ORM 3.7.5, DBAL 4.6.0, Migrations 3.9.8, DoctrineBundle 3.3.3, MigrationsBundle 4.0.1 and PHPUnit 13.4.8. These are the lockfile's versions, not a claim about the latest upstream versions. The public `symsvel update [PACKAGE]` still delegates to Composer; without a package list Composer can resolve the entire compatible graph and `bump-after-update: true` may raise manifest constraints. Do not change that documented contract silently or pin application dependencies merely to match the skeleton. ADR 0007 requires testing changes before adoption.
 
 Weekly scheduled QA checks out dev for the existing native resolver (BO-only, all, optional Tracking), audits its resolved lock, and runs the real Windows SQLite installation with the existing fixture. The resolver alone is not an installation or a four-engine CT. Tooling separately exercises its database matrix. No production or deployment credentials are used.
+
+## Modèle de CD initiale du Back / Initial backend CD (2026-12-01)
+
+FR : le squelette fournit `.github/workflows/deploy.yml.stub` et le script SSH `.github/scripts/deploy-backend.sh`. Le modèle est inactif dans le framework, à activer uniquement dans le projet consommateur. La CI Linux vérifie la syntaxe Bash et les refus sur un dépôt Git local réel avec Composer simulé : répertoire non vide, état Setup, lien symbolique et commit obsolète ; le clone neuf doit utiliser le lock avec les dépendances dev. Aucun accès SSH réel ni secret dans ce test. Aucun changement dans le Setup. La fixture de livraison incrémentale vérifie aussi le fast-forward Git, les fichiers privés préservés, les refus et l'ordre des commandes. Le CT réel reste obligatoire.
+
+EN: the initial backend CD stub is inactive in the framework and activated in consumer projects only. Linux CI tests Bash syntax, real local Git cloning, refusal of occupied/initialized/symlinked targets and stale commits, and the locked install command including development dependencies, using a Composer fixture. No real SSH connection or secrets are used. Production Setup remains unchanged; the incremental fixture also checks the Git fast-forward, private file preservation, refusal cases and command order. Real deployment CT is required.
+
+## Livraison incrémentale / Incremental delivery
+
+FR : le stub CD prend aussi en charge la livraison d'un backend déjà initialisé, sans réinstaller les modules ni relancer le Setup. Voir [le contrat de livraison et de reprise](guides/05-deployment/03-livraison.md).
+
+EN: the stub also supports incremental delivery of an initialized backend, without module installation or Setup replay. See the [deployment and recovery contract](guides/05-deployment/03-livraison.md).
+
+FR : la qualification réelle du nouveau contrat Tooling en `dev` utilise Symfony/Doctrine sur un backend isolé SQLite et un module de fixture déclaré dans les métadonnées Composer. Elle vérifie une migration de version antérieure à la dernière version déjà exécutée, le refus sans confirmation de maintenance, les données existantes, le checkpoint privé, le reçu et la seconde livraison sans rejeu SQL. Le déploiement SSH reste couvert séparément par la fixture Git ; le CT réel reste obligatoire.
+
+EN: the dev Tooling integration qualifies actual Symfony/Doctrine production CLI delivery with an isolated SQLite backend and a fixture module in Composer metadata. It tests a pending version older than the last executed version, maintenance refusal, retained data, private backup, receipt and idempotent retry. SSH delivery has a separate local Git fixture; actual hosting CT is still mandatory.
+
+FR : la fixture Git exerce aussi le refus du push sans Setup/hook, l'ordre enter/health/leave, la conservation de la maintenance et du SHA après échec HTTP, le blocage d'une révision ultérieure et la reprise exacte après avancement de main. Le hook de test est simulé ; le drainage réel et les identités Unix distinctes doivent être vérifiés au CT.
+
+EN: the Git fixture also tests automatic delivery refusal without Setup/hook, enter/health/leave ordering, retained maintenance and SHA after HTTP failure, refusal of a newer release and exact retry after main advances. The hook is simulated; real draining and distinct Unix accounts remain hosting CT requirements.
+
+### Vérification du déploiement dans un projet installé / Deployment verification in an installed project
+
+Le test de déploiement conserve l'obligation d'un workflow inactif dans le dépôt du framework. Dans un projet installé (marqueur `.symsvel/project.json`), le template `.stub` ou le workflow activé `deploy.yml` est accepté ; les tests du script de livraison restent exécutés dans les deux cas. Cette vérification ne configure pas les secrets ni la maintenance de production.
+
+The deployment test still requires an inactive workflow in the framework repository. In an installed project (`.symsvel/project.json` marker), either the `.stub` template or the activated `deploy.yml` workflow is accepted; deployment-script tests still run in both cases. This check does not configure production secrets or maintenance.
+
+FR : le hook automatique doit bloquer aussi la sonde HTTP pendant la mutation ; la fixture vérifie le passage `enter`, `probe`, contrôle HTTP, puis `leave` et le maintien de la fermeture des routes applicatives après échec.
+
+EN: the automatic maintenance hook must block the HTTP probe during mutation; the fixture checks `enter`, `probe`, HTTP verification, then `leave`, and retention of the application gate after failure.
+
+## Livraison native (02/12/2026) / Native delivery (2026-12-02)
+
+FR : ce lot remplace la fixture historique de hook (enter/probe/leave) par un dépôt Git local réel et le superviseur Tooling réel, issu de dev (révision exacte journalisée par le checkout). PHP applicatif et HTTP restent simulés ; la fixture teste le marqueur, le refus avant mutation sans 503 technique, la vérification sous verrou, l'échec de readiness, la reprise exacte, le refus de modifier le bootstrap et les migrations immuables. La qualification réelle du kernel assemblé, des SAPI, des comptes distincts, des processus orphelins et des workers demeure nécessaire. Aucun hook obligatoire ni parcours FTP assisté. Les sections historiques relatives au hook décrivent le contrat remplacé.
+
+EN: this lot replaces the historical hook fixture (enter/probe/leave) with a real local Git repository and actual Tooling supervisor from dev (exact checkout revision logged). Application PHP and HTTP remain simulated; the fixture covers the marker, refusal before mutation without technical 503, verification under lock, failed readiness, exact retry, protected bootstrap and immutable migrations. Real assembled kernel, SAPIs, separate accounts, orphan processes and workers still require qualification. No mandatory hook or assisted FTP delivery. Historical hook sections describe the superseded contract.
+
+## Qualification conjointe / Joint maintenance qualification
+
+FR : `assembled-maintenance` assemble Back avec Core, Tooling et Settings de dev via Composer path vérifiés et les autres modules BO natifs dev. Flex désactivé dans la fixture, Runtime autorisé, bundle map réel et imports déclarés. Migrations initiales SQLite, Settings sync, admin initial et jeton émis par le vrai store Auth (pas de test interactif 2FA). Serveur PHP HTTP réel et readiness prod : défaut false, refus anonyme, bascule autorisée, santé, CORS, blocage métier, priorité technique, sortie technique sans modifier le booléen, reprise fonctionnelle. CT SAPI et navigateur réels encore nécessaires. Aucun pin dans le Composer projet.
+
+EN: `assembled-maintenance` assembles Back with verified Composer path sources Core, Tooling and Settings from dev and the remaining native BO dev modules. Isolated fixture disables Flex, enables Runtime, uses real bundle map and declared imports. SQLite initial migrations, Settings sync, initial admin, real Auth store fixture token (not interactive 2FA). Real PHP HTTP server and prod readiness: default false, anonymous refusal, authorized toggle, health, CORS, business blocking, technical precedence, release retaining functional state, recovery. Target SAPI and browser CT remain required. No pins in project Composer requirements.
+
+FR : suite au défaut d'enregistrement du fournisseur natif détecté par le premier assemblage, la fixture vérifie immédiatement la ligne `settings.maintenance` et sa valeur par défaut après `settings:sync`. Le correctif explicite est intégré à dev ; aucun affaiblissement du contrôle HTTP.
+
+EN: following the missing native provider detected by the first assembly, the fixture checks the `settings.maintenance` row and its default immediately after `settings:sync`. The explicit Settings fix is integrated into dev; HTTP checks remain strict.
+
+FR : après intégration coordonnée sur dev, les pins temporaires des branches du chantier sont retirés. Les sources dev sont contrôlées par leur SHA Git, le lock Composer (référence path) et les liens installés. Les tests de livraison et d'assemblage suivent ainsi les changements intégrés, sans toucher aux contraintes Composer des projets. Le CT reste obligatoire.
+
+EN: after coordinated dev integration, temporary feature-branch pins are removed. Dev sources are verified by Git SHA, Composer path lock reference and installed symlinks. Delivery and assembly tests now follow integrated changes without altering project Composer constraints. CT remains mandatory.
+
+## Qualification conjointe Mails / Joint Mails qualification (2026-12-03)
+
+FR : sur dev, le job `assembled-mails` réutilise la fixture HTTP appartenant à Mails (`back/tests/Fixtures/Assembly/qualify.sh`) avec Back courant et les sources dev de Mails, Auth, Users et Settings. La fixture exporte les révisions Git dans un espace temporaire, vérifie les liens Composer, compile le conteneur prod, exécute les migrations SQLite et synchronise Settings. Elle vérifie les ACL BO/App, les six modèles Auth en FR/EN, le rejet des liens obligatoires manquants, la persistance et la réinitialisation des surcharges, les conflits de révision, l'isolation des comptes App et les autorisations de configuration SMTP. Le solveur indépendant `native-dev-resolution` vérifie le graphe réel sans adaptations path de la fixture. Aucun changement de Composer, du manifeste natif ou du runtime Back. Les essais SMTP réels, la matrice SQL du module et les CT locaux restent des qualifications distinctes.
+
+EN: on dev, `assembled-mails` reuses the Mails-owned HTTP fixture (`back/tests/Fixtures/Assembly/qualify.sh`) with the current Back and dev sources of Mails, Auth, Users and Settings. The fixture exports Git revisions to a disposable workspace, verifies Composer symlinks, compiles the prod container, executes SQLite migrations and synchronizes Settings. It tests BO/App ACLs, six Auth templates in FR/EN, required action link rejection, override persistence/reset, revision conflicts, App account isolation and SMTP configuration permissions. The independent `native-dev-resolution` solver verifies the actual dependency graph without fixture path adaptations. No Back runtime, Composer or native manifest changes. Real SMTP tests, the module SQL matrix and local crash tests remain separate qualification gates.
+
+
+## Promotion stable du socle / Stable foundation promotion (2026-12-06)
+
+FR : le squelette Back requiert Core `^1.3` et Tooling `^1.5`. Pour cette promotion, le verrou doit être résolu par Composer avec Core v1.3.0 et Tooling v1.5.0. Le canal projet `--dev` conserve `dev-dev`. La validation du manifeste, les audits complet et production ainsi que la CI et les CT stables restent obligatoires.
+
+EN: the Back skeleton requires Core `^1.3` and Tooling `^1.5`. For this promotion, Composer must resolve the lockfile with Core v1.3.0 and Tooling v1.5.0. The project `--dev` channel continues to use `dev-dev`. Manifest validation, full and production audits, CI and stable crash tests remain mandatory.
+
+## Validation du formulaire et permissions runtime / Form validation and runtime permissions (06/12/2026)
+
+FR : avec Tooling stable 1.5, le Setup production contrôle réellement les répertoires `var/cache` et `var/log` avant de valider un POST. La fixture `SetupFormValidationTest` reproduit les répertoires préparés par le hook Composer natif ; elle vérifie toujours le HTTP 422, les champs en erreur et l'absence de mutation de configuration, ainsi que l'absence de résidus de la sonde. `ProductionRuntimeSetupTest` conserve le contrôle indépendant du HTTP 503 si les répertoires sont absents. Aucune modification du contrôle de permissions en production.
+
+EN: with stable Tooling 1.5, production Setup probes `var/cache` and `var/log` before validating POST requests. The form validation fixture models the directories prepared by the native Composer hook and continues to assert HTTP 422, invalid fields, unchanged configuration and no probe residue. The dedicated runtime test still asserts HTTP 503 when directories are absent. Production permission checks are unchanged.
