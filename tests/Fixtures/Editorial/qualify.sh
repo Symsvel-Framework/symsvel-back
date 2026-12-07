@@ -19,11 +19,19 @@ touch "$workspace/.editorial-fixture"
 git -C "$root" archive HEAD | tar -x -C "$target"
 rm -f "$target/composer.lock"
 php "$root/tests/Fixtures/Editorial/prepare.php" "$target" "$sources" manifest
-php "$target/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$target" --prepare "$variant"
+# Preserve the shared solver's source/target isolation guard. Its candidate
+# manifest lives in a separate disposable definition, not the install target.
+definition="$workspace/definition"
+mkdir -p "$definition/config" "$definition/tests/Fixtures/Composer"
+cp "$target/composer.json" "$definition/composer.json"
+cp "$target/config/symsvel-native-modules.json" "$definition/config/symsvel-native-modules.json"
+cp "$root/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$definition/tests/Fixtures/Composer/"
+solver="$definition/tests/Fixtures/Composer/prepare-native-dev-resolution.php"
+php "$solver" "$target" --prepare "$variant"
 php "$root/tests/Fixtures/Deployment/prepare-maintenance-assembly.php" "$target" "$sources/core" "$sources/tooling" "$sources/module-settings"
 php "$root/tests/Fixtures/Editorial/prepare.php" "$target" "$sources" repositories
 composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
-php "$target/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$target" --verify "$variant"
+php "$solver" "$target" --verify "$variant"
 composer --working-dir="$target" audit --locked
 composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
 for slug in core tooling module-settings module-auth module-contents module-menus module-gdpr; do
