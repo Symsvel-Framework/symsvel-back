@@ -1,0 +1,76 @@
+name: Native editorial assembly
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  assembled:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [bo-only, all]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-core
+          ref: dev
+          path: .editorial-sources/core
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-tooling
+          ref: a0933a6fa9656fb0450ccb03387caac1c0b719c2
+          path: .editorial-sources/tooling
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-settings
+          ref: dev
+          path: .editorial-sources/module-settings
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-auth
+          ref: 0fe127762eca370870f5e848884dca0b6bdbcc52
+          path: .editorial-sources/module-auth
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-contents
+          ref: e70ffa6885c544c680d2e8cfbbf19913c7052d34
+          path: .editorial-sources/module-contents
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-menus
+          ref: 84de8a1d1dd36446023af1a13f98ecc233b26d4a
+          path: .editorial-sources/module-menus
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-gdpr
+          ref: a5789c435dacb287c79137c9e018af256a9d9626
+          path: .editorial-sources/module-gdpr
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, pdo_sqlite, sodium, curl, fileinfo, dom, mbstring
+          coverage: none
+          tools: composer:v2
+      - name: Assemble qualified module candidates and run native HTTP qualification
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          bash tests/Fixtures/Editorial/qualify.sh .editorial-sources "${{ matrix.variant }}"
