@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-menus
-          ref: d292aac0f59263b988225f1cc1899f5ab9a66e2d
+          ref: 44691f8e0fbcf7ca927887ef83e253ab6145f4f7
           path: .editorial-sources/module-menus
           persist-credentials: false
       - uses: actions/checkout@v4
