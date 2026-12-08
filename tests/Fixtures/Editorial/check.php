@@ -72,6 +72,11 @@ try {
     http('/apibo/contents',401);
     http('/apibo/menus/runtime/en/shell.sidebar',401);
     $navigation=http('/apibo/menus/native',200,token:$bo)['data'];
+    ensure($navigation['multilingual']===false,'Fresh Setup must expose monolingual mode.');
+    http('/apibo/settings/languages.multilingual',200,'PUT',['value'=>true],$bo);
+    ensure(http('/apibo/menus/native',200,token:$bo)['data']['multilingual']===true,'Menus did not reflect the native language setting.');
+    http('/apibo/settings/languages.multilingual',200,'PUT',['value'=>false],$bo);
+    ensure(http('/apibo/menus/native',200,token:$bo)['data']['multilingual']===false,'Menus did not reflect disabled multilingual mode.');
     ensure(count($navigation['placements'])===($variant==='all'?6:1),'Unexpected native shell placements.');
     ensure(in_array('native.contents',$navigation['boReferences'],true) && in_array('native.menus',$navigation['boReferences'],true) && in_array('native.settings',$navigation['boReferences'],true),'Installed native BO references missing.');
     ensure(in_array('native.users',$navigation['boReferences'],true)===($variant==='all'),'Users navigation installation mismatch.');
@@ -140,6 +145,8 @@ try {
     }
     $route=['id'=>1,'parent'=>null,'position'=>0,'kind'=>'route','target'=>'native.contents','labels'=>[]];
     $payload=['generation'=>0,'placementGeneration'=>0,'enabled'=>true,'items'=>[$route]];
+    $invalidChild=['id'=>2,'parent'=>1,'position'=>0,'kind'=>'separator','target'=>null,'labels'=>[]];
+    http('/apibo/menus/native/bo/shell.sidebar',400,'PUT',array_replace($payload,['items'=>[$route,$invalidChild]]),$bo);
     http('/apibo/menus/native/bo/shell.sidebar',200,'PUT',$payload,$bo);
     http('/apibo/menus/native/bo/shell.sidebar',409,'PUT',$payload,$bo);
     $runtime=http('/apibo/menus/runtime/en/shell.sidebar',200,token:$bo)['data'];
