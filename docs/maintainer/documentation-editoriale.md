@@ -7,3 +7,10 @@ Le parcours est validé par un développeur qui découvre SymSvel : installation
 Les intitulés de navigation et les titres éditoriaux du site développeur sont en français. Une future version anglaise fera l'objet d'un chantier distinct ; les chemins techniques des rubriques ne sont pas traduits.
 
 Pour tout nouvel environnement, distinguer préparation des prérequis, compatibilité de la CLI et installation complète qualifiée. Le guide Windows reste explicitement en préparation jusqu'au CT indépendant décrit dans [la procédure mainteneur](windows-qualification.md).
+
+
+## Qualification de la navigation native / Native navigation qualification
+
+FR : Native editorial assembly vérifie les origines Setup (BO seul ou tous composants), les six emplacements fixes, la suppression des anciennes routes génériques, les identités BO symboliques, les ACL et la conservation des arbres App désactivés. Le pont de lecture Contents/Menus reste testé sur l'assemblage complet ; la fixture isolée initialise une association existante par la persistance Menus en attendant la qualification HTTP du sélecteur. Aucun changement de logique métier Back.
+
+EN: Native editorial assembly verifies Setup origins (BO-only or all components), fixed slots, removed generic routes, symbolic BO references, ACL and disabled App tree retention. The complete assembly still tests the Contents/Menus read bridge; the isolated fixture seeds an existing association through Menus persistence pending selector HTTP qualification. No Back business logic changes.
