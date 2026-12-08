@@ -111,19 +111,32 @@ try {
     http('/apiopen/contents/app/en/key/gdpr.privacy_policy',404);
     http('/apiopen/contents/front/fr/key/gdpr.privacy_policy',404);
     if ($variant==='all') {
-        // Fixture seeds a previously associated page through Menus persistence.
-        // Association HTTP qualification follows with the dedicated selector.
-        $repository = new \SymSvel\Module\Menus\Persistence\MenuRepository($db);
-        $catalogue = new \SymSvel\Module\Menus\Declaration\NavigationCatalogue([new \SymSvel\Module\Menus\Declaration\NativeShellNavigationProvider([])]);
-        $placements = new \SymSvel\Module\Menus\Persistence\PlacementRepository($db,$catalogue);
-        $store = new \SymSvel\Module\Menus\Persistence\NativeMenuStore($db,$repository,$placements,new \SymSvel\Module\Menus\Declaration\NativeMenuSlots('https://app.qualification.test','https://front.qualification.test'));
         $page=['id'=>1,'parent'=>null,'position'=>0,'kind'=>'page','target'=>$id,'labels'=>[]];
         http('/apibo/menus/native/front/shell.footer',400,'PUT',['generation'=>0,'placementGeneration'=>0,'enabled'=>true,'items'=>[$page]],$bo);
-        $store->save('front','shell.footer',0,0,true,[$page]);
+        $membership='/apibo/menus/content/'.$id;
+        http($membership,401);
+        http($membership,401,token:$app);
+        http('/apibo/menus/content/'.str_repeat('b',32),404,token:$bo);
+        $choices=http($membership,200,token:$bo)['data'];
+        ensure(count($choices)===5,'Editorial selector did not expose fixed destinations.');
+        $selection=array_map(static fn(array $row):array=>[
+            'scope'=>$row['scope'],'key'=>$row['key'],'generation'=>$row['generation'],
+            'placementGeneration'=>$row['placementGeneration'],
+            'selected'=>$row['scope']==='front' && $row['key']==='shell.footer',
+        ],$choices);
+        $saved=http($membership,200,'PUT',['selection'=>$selection],$bo)['data'];
+        ensure(count(array_filter($saved,static fn(array $row):bool=>$row['selected']))===1,'Editorial membership save failed.');
+        http($membership,409,'PUT',['selection'=>$selection],$bo);
+        $footer=http('/apibo/menus/native/front/shell.footer',200,token:$bo)['data'];
+        ensure($footer['items']===[$page],'Editorial link not appended.');
+        http('/apibo/menus/native/front/shell.footer',400,'PUT',[
+            'generation'=>$footer['generation'],'placementGeneration'=>$footer['placementGeneration'],'enabled'=>true,'items'=>[],
+        ],$bo);
         $links=http('/apiopen/menus/front/en/shell.footer',200)['data'];
         ensure(count($links)===1 && $links[0]['href']==='/pages/en/qualification-privacy','Actual Contents-to-Menus service bridge missing.');
     } else {
         http('/apiopen/menus/front/en/shell.footer',404);
+        ensure(http('/apibo/menus/content/'.$id,200,token:$bo)['data']===[],'BO-only editorial selector exposed absent destinations.');
     }
     $route=['id'=>1,'parent'=>null,'position'=>0,'kind'=>'route','target'=>'native.contents','labels'=>[]];
     $payload=['generation'=>0,'placementGeneration'=>0,'enabled'=>true,'items'=>[$route]];
