@@ -47,13 +47,6 @@ for slug in contents menus gdpr; do
     test -f "config/routes/$slug.yaml"
     php -r '$file="config/routes/".$argv[1].".yaml"; $ledger=json_decode(file_get_contents(".symsvel/composer-routes.json"),true,32,JSON_THROW_ON_ERROR); if (($ledger["files"][$file]??null)!==hash_file("sha256",$file)) throw new RuntimeException("Route ownership mismatch ".$file);' "$slug"
 done
-cp "$root/tests/Fixtures/Editorial/QualificationNavigationProvider.php" src/QualificationNavigationProvider.php
-cat >> config/services.yaml <<'YAML'
-
-    App\QualificationNavigationProvider:
-        autoconfigure: false
-        tags: ['symsvel.menus.definition_provider']
-YAML
 mkdir -p var
 cat > .env.local <<'ENV'
 APP_ENV=prod

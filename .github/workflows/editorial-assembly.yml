@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-tooling
-          ref: dev
+          ref: d1521a7bff9b1cec36064eb8c420485687a7f9ea
           path: .editorial-sources/tooling
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -44,13 +44,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-contents
-          ref: 3dbd753dbb4ea7e5c042976f3bdeafd71b41f798
+          ref: 5fc214d8f9ad618985779b3829a5bb865bdfd038
           path: .editorial-sources/module-contents
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-menus
-          ref: 584b1e73d2532d11fa62caccf124b04d57b3ab9f
+          ref: 8e590b5b4a46c4de04e8f890f6891bdde286cd5c
           path: .editorial-sources/module-menus
           persist-credentials: false
       - uses: actions/checkout@v4

@@ -69,7 +69,12 @@ try {
     }
     http('/apibo/auth/me',200,token:$bo);
     http('/apibo/contents',401);
-    http('/apibo/menus/runtime/en/sidebar',401);
+    http('/apibo/menus/runtime/en/shell.sidebar',401);
+    $navigation=http('/apibo/menus/definitions',200,token:$bo)['data'];
+    ensure(count($navigation['placements'])===8,'Missing native shell placements.');
+    $routes=array_column(array_values(array_filter($navigation['routes'],static fn(array $route):bool=>$route['scope']==='bo')),null,'key');
+    ensure(isset($routes['native.contents'],$routes['native.menus'],$routes['native.settings']),'Installed native BO definitions missing.');
+    ensure(isset($routes['native.users'])===($variant==='all'),'Users navigation installation mismatch.');
     $definitions=array_column(http('/apibo/contents/definitions',200,token:$bo)['data'],null,'key');
     ensure(array_key_exists('gdpr.privacy_policy',$definitions),'Actual GDPR provider missing from Contents catalogue.');
     ensure($definitions['gdpr.privacy_policy']['id']===null,'Implicit editorial creation.');
@@ -97,33 +102,40 @@ try {
     $menu=http('/apibo/menus',201,'POST',['scope'=>'front','key'=>'qualification-footer'],$bo)['data']['id'];
     $page=['id'=>1,'parent'=>null,'position'=>0,'kind'=>'page','target'=>$id,'labels'=>[]];
     http('/apibo/menus/'.$menu.'/tree',200,'PUT',['generation'=>0,'items'=>[$page]],$bo);
-    http('/apibo/menus/placements/front/footer',200,'PUT',['generation'=>0,'menu_id'=>$menu],$bo);
-    $links=http('/apiopen/menus/front/en/footer',200)['data'];
+    http('/apibo/menus/placements/front/shell.footer',200,'PUT',['generation'=>0,'menu_id'=>$menu],$bo);
+    $links=http('/apiopen/menus/front/en/shell.footer',200)['data'];
     ensure(count($links)===1 && $links[0]['href']==='/pages/en/qualification-privacy','Actual Contents-to-Menus service bridge missing.');
     $boMenu=http('/apibo/menus',201,'POST',['scope'=>'bo','key'=>'qualification-sidebar'],$bo)['data']['id'];
-    $route=['id'=>1,'parent'=>null,'position'=>0,'kind'=>'route','target'=>'contents.index','labels'=>[]];
+    $route=['id'=>1,'parent'=>null,'position'=>0,'kind'=>'route','target'=>'native.contents','labels'=>[]];
     http('/apibo/menus/'.$boMenu.'/tree',200,'PUT',['generation'=>0,'items'=>[$route]],$bo);
-    http('/apibo/menus/placements/bo/sidebar',200,'PUT',['generation'=>0,'menu_id'=>$boMenu],$bo);
-    $runtime=http('/apibo/menus/runtime/en/sidebar',200,token:$bo)['data'];
+    http('/apibo/menus/placements/bo/shell.sidebar',200,'PUT',['generation'=>0,'menu_id'=>$boMenu],$bo);
+    $runtime=http('/apibo/menus/runtime/en/shell.sidebar',200,token:$bo)['data'];
     ensure($runtime['configured']===true && array_column($runtime['items'],'href')===['/contents'],'Native Auth/ACL menu resolution failed.');
     if ($app!==null) {
-        http('/apibo/menus/runtime/en/sidebar',401,token:$app);
-        http('/api/menus/runtime/en/sidebar',401,token:$bo);
+        http('/apibo/menus/runtime/en/shell.sidebar',401,token:$app);
+        http('/api/menus/runtime/en/shell.sidebar',401,token:$bo);
         $appMenu=http('/apibo/menus',201,'POST',['scope'=>'app','key'=>'qualification-app'],$bo)['data']['id'];
-        $route['target']='qualification.account';
+        $route['target']='native.dashboard';
         http('/apibo/menus/'.$appMenu.'/tree',200,'PUT',['generation'=>0,'items'=>[$route]],$bo);
-        http('/apibo/menus/placements/app/sidebar',200,'PUT',['generation'=>0,'menu_id'=>$appMenu],$bo);
-        ensure(array_column(http('/api/menus/runtime/en/sidebar',200,token:$app)['data']['items'],'href')===['/dashboard'],'App principal menu failed.');
-        ensure(http('/apiopen/menus/app/en/sidebar',200)['data']===[],'Authenticated route leaked to public menu.');
+        http('/apibo/menus/placements/app/shell.sidebar',200,'PUT',['generation'=>0,'menu_id'=>$appMenu],$bo);
+        ensure(array_column(http('/api/menus/runtime/en/shell.sidebar',200,token:$app)['data']['items'],'href')===['/dashboard'],'App principal menu failed.');
+        ensure(http('/apiopen/menus/app/en/shell.sidebar',200)['data']===[],'Authenticated route leaked to public menu.');
     }
     http($base.'/en/draft',200,'PUT',array_replace($draft,['generation'=>2,'attachments'=>[],'title'=>'Replacement']),$bo);
     ensure(http($key,200)['data']['revision']===1,'Draft leaked into publication.');
     http($base.'/en/publish',200,'POST',['generation'=>3,'draft_revision'=>3],$bo);
     http($download,404);
     ensure(count(http($base.'/en/revisions/1',200,token:$bo)['data']['attachments'])===1,'Historical attachment lost.');
+    $listed=array_column(http('/apibo/contents',200,token:$bo)['data'],null,'id');
+    ensure(($listed[$id]['titles']['en']??null)==='Replacement','BO editorial title missing.');
+    http($base.'/en/unpublish',200,'POST',['generation'=>4,'published_revision'=>3],$bo);
+    http($key,404);
+    ensure(http('/apiopen/menus/front/en/shell.footer',200)['data']===[],'Withdrawn locale remains visible in menu.');
+    http($base.'/en/publish',200,'POST',['generation'=>5,'draft_revision'=>3],$bo);
+    ensure(http($key,200)['data']['revision']===3,'Re-publication failed.');
     http($base.'/exposure/front',200,'PUT',['generation'=>1,'visibility'=>'hidden'],$bo);
     http($key,404);
-    ensure(http('/apiopen/menus/front/en/footer',200)['data']===[],'Hidden page remains visible in menu.');
+    ensure(http('/apiopen/menus/front/en/shell.footer',200)['data']===[],'Hidden page remains visible in menu.');
     echo "Real editorial publication, private file download/revocation, GDPR declaration and native menu authorization passed.\n";
 } finally {
     $db->close();
