@@ -18,9 +18,8 @@ mkdir -p "$target" "$workspace/.symsvel"
 touch "$workspace/.editorial-fixture"
 git -C "$root" archive HEAD | tar -x -C "$target"
 rm -f "$target/composer.lock"
-php "$root/tests/Fixtures/Editorial/prepare.php" "$target" "$sources" manifest
-# Preserve the shared solver's source/target isolation guard. Its candidate
-# manifest lives in a separate disposable definition, not the install target.
+# Preserve the shared solver's source/target isolation guard. Copy the actual
+# distributed native manifest without adding candidate requirements.
 definition="$workspace/definition"
 mkdir -p "$definition/config" "$definition/tests/Fixtures/Composer"
 cp "$target/composer.json" "$definition/composer.json"

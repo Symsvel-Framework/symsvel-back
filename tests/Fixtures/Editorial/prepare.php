@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// CI-only candidate addition to an exported Back. Never change distributed Back.
+// CI-only path repository binding for an exported Back; never modify its native manifest.
 $target = realpath($argv[1] ?? '');
 $sources = realpath($argv[2] ?? '');
 $operation = $argv[3] ?? '';
@@ -10,14 +10,6 @@ if ($target === false || $sources === false || basename($target) !== 'backend'
     || !is_file(dirname($target).'/.editorial-fixture') || is_dir($target.'/vendor')
     || is_file($target.'/composer.lock')) {
     throw new RuntimeException('Fresh isolated editorial qualification workspace required.');
-}
-if ($operation === 'manifest') {
-    $file = $target.'/config/symsvel-native-modules.json';
-    $native = json_decode(file_get_contents($file), true, 32, JSON_THROW_ON_ERROR);
-    $native['modules'] = array_values(array_unique([...$native['modules'],
-        'symsvel-framework/module-contents', 'symsvel-framework/module-menus']));
-    file_put_contents($file, json_encode($native, JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n");
-    exit(0);
 }
 if ($operation !== 'repositories') {
     throw new RuntimeException('Unknown qualification preparation step.');

@@ -2,6 +2,8 @@ name: Native editorial assembly
 on:
   pull_request:
     branches: [dev, main]
+  push:
+    branches: [dev]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-tooling
-          ref: d1521a7bff9b1cec36064eb8c420485687a7f9ea
+          ref: a0933a6fa9656fb0450ccb03387caac1c0b719c2
           path: .editorial-sources/tooling
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -38,25 +40,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-auth
-          ref: e569775d86003edf3b45ea13b2efcca268e06118
+          ref: 0fe127762eca370870f5e848884dca0b6bdbcc52
           path: .editorial-sources/module-auth
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-contents
-          ref: 5fc214d8f9ad618985779b3829a5bb865bdfd038
+          ref: e70ffa6885c544c680d2e8cfbbf19913c7052d34
           path: .editorial-sources/module-contents
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-menus
-          ref: 8e590b5b4a46c4de04e8f890f6891bdde286cd5c
+          ref: 84de8a1d1dd36446023af1a13f98ecc233b26d4a
           path: .editorial-sources/module-menus
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-gdpr
-          ref: 301743dae992e408366e94ab9dce2a2628301d44
+          ref: a5789c435dacb287c79137c9e018af256a9d9626
           path: .editorial-sources/module-gdpr
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
