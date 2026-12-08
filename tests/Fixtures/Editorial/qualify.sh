@@ -58,6 +58,10 @@ SYMSVEL_APP_ORIGIN="https://app.qualification.test"
 SYMSVEL_FRONT_ORIGIN="https://front.qualification.test"
 SYMSVEL_CORS_ALLOW_ORIGIN='^https://(bo|app|front)\.qualification\.test$'
 ENV
+if [[ "$variant" == bo-only ]]; then
+    # Setup publishes empty origins for uninstalled components.
+    sed -i 's|^SYMSVEL_APP_ORIGIN=.*|SYMSVEL_APP_ORIGIN=""|;s|^SYMSVEL_FRONT_ORIGIN=.*|SYMSVEL_FRONT_ORIGIN=""|' .env.local
+fi
 php -r 'require "vendor/autoload.php"; $result=\App\Setup\DocumentStorageSetup::prepare(getcwd(),"",false); \App\Setup\DocumentStorageSetup::assertParameters($result); foreach($result as $key=>$value) echo $key."=".\App\Setup\DocumentStorageSetup::encode($key,$value).PHP_EOL;' >> .env.local
 export APP_ENV=prod APP_DEBUG=0 APP_SECRET=symsvel-editorial-qualification-only
 export DATABASE_URL="sqlite:///$target/var/qualification.sqlite"
