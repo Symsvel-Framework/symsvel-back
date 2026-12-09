@@ -17,3 +17,5 @@ EN: Native editorial assembly verifies Setup origins (BO-only or all components)
 
 
 FR : la qualification UX vérifie en HTTP l'activation et la désactivation du réglage natif languages.multilingual et le refus d'un enfant placé sous une route, avant la sauvegarde valide. EN: UX qualification checks the real native languages.multilingual setting enabled/disabled over HTTP and rejects a child under a route before a valid save.
+
+FR : la qualification de promotion éditoriale inclut désormais les candidats Documents/Contents/Menus/Languages exacts et le contrôle HTTP des preuves par le véritable résolveur Auth. EN: editorial promotion qualification now pins exact Documents/Contents/Menus/Languages candidates and exercises HTTP evidence reads through the actual Auth resolver.

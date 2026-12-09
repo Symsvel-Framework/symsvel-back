@@ -46,13 +46,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-contents
-          ref: 42464862697d237fb47e40fff49bf845d33c7fee
+          ref: 50239355614cf7f3e563d63b0f7d0754f728cc1e
           path: .editorial-sources/module-contents
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-menus
-          ref: 234e96a5f016eb2b92339f3bbddf5358292a9833
+          ref: a34fc67b7285a4be431bf85022358fea745d1582
           path: .editorial-sources/module-menus
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -60,6 +60,18 @@ jobs:
           repository: Symsvel-Framework/symsvel-module-gdpr
           ref: a5789c435dacb287c79137c9e018af256a9d9626
           path: .editorial-sources/module-gdpr
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-documents
+          ref: 04b7cd4d0d403fe31139994276881e26df083bf0
+          path: .editorial-sources/module-documents
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Symsvel-Framework/symsvel-module-languages
+          ref: 94f91834a8dfb55142d7a262f4605d4d2a922a00
+          path: .editorial-sources/module-languages
           persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
@@ -72,5 +84,7 @@ jobs:
           SYMSVEL_READ_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          test -n "$SYMSVEL_READ_TOKEN"
+          echo "::add-mask::$SYMSVEL_READ_TOKEN"
           export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
           bash tests/Fixtures/Editorial/qualify.sh .editorial-sources "${{ matrix.variant }}"

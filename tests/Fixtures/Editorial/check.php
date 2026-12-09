@@ -7,6 +7,15 @@ use SymSvel\Module\Auth\Token\DbalTokenStore;
 use SymSvel\Module\Auth\Token\TokenFactory;
 use SymSvel\Module\Auth\Token\TokenIssuer;
 use SymSvel\Module\Auth\Token\TokenSubject;
+use Symfony\Component\Dotenv\Dotenv;
+use SymSvel\Module\Contents\Acceptance\AcceptanceSubject;
+use SymSvel\Module\Contents\Acceptance\ContentAcceptance;
+use SymSvel\Module\Contents\Editorial\EditorialHtml;
+use SymSvel\Module\Contents\Persistence\ContentRepository;
+use SymSvel\Module\Documents\DocumentService;
+use SymSvel\Module\Documents\Persistence\DocumentRepository;
+use SymSvel\Module\Documents\Storage\LocalStorageOperator;
+use SymSvel\Module\Documents\Storage\StorageUrlResolver;
 
 $backend = realpath($argv[1] ?? '');
 $variant = $argv[2] ?? '';
@@ -21,7 +30,7 @@ function ensure(bool $condition,string $message):void
 {
     if (!$condition) throw new RuntimeException($message);
 }
-function http(string $path,int $status,string $method='GET',?array $payload=null,?string $token=null,?string $file=null,bool $binary=false,bool $statusOnly=false):array
+function http(string $path,int $status,string $method='GET',?array $payload=null,?string $token=null,?string $file=null,bool $binary=false,bool $statusOnly=false,string $binaryMime='application/octet-stream'):array
 {
     $origin = str_starts_with($path,'/apibo/') ? 'bo' : (str_contains($path,'/front/') ? 'front' : 'app');
     $headers = ['Accept: '.($binary?'application/octet-stream':'application/json'),'Origin: https://'.$origin.'.qualification.test'];
@@ -43,7 +52,7 @@ function http(string $path,int $status,string $method='GET',?array $payload=null
     if ($statusOnly) return [];
     if ($binary) {
         ensure(str_contains($received['cache-control']??'','no-store'),'Binary cache policy missing.');
-        ensure(str_starts_with($received['content-type']??'','application/octet-stream'),'Unsafe binary MIME.');
+        ensure(strtolower(trim(explode(';',$received['content-type']??'')[0]))===$binaryMime,'Unexpected binary MIME.');
         ensure(str_contains($received['content-disposition']??'','attachment'),'Missing attachment disposition.');
         return ['bytes'=>$body];
     }
@@ -278,7 +287,52 @@ try {
     http($base.'/exposure/front',200,'PUT',['generation'=>1,'visibility'=>'hidden'],$bo);
     http($key,404);
     if ($variant==='all') ensure(http('/apiopen/menus/front/en/shell.footer',200)['data']===[],'Hidden page remains visible in menu.');
-    echo "Real editorial publication, private file download/revocation, GDPR declaration and native menu authorization passed.\n";
+    // Real Auth and HTTP holder boundary, using the trusted Contents service
+    // to model an explicit acceptance in an isolated business fixture.
+    $acceptanceBase='/api/contents/acceptances';
+    http($acceptanceBase,401);
+    http($acceptanceBase,401,token:$bo);
+    if ($app!==null) {
+        ensure(http($acceptanceBase,200,token:$app)['data']['items']===[],'Unexpected pre-existing acceptances.');
+        $created=http('/apibo/contents/initial-draft',201,'POST',[
+            'kind'=>'legal','locale'=>'en','title'=>'Qualification terms','body'=>'<p>First contract</p>',
+            'seo_title'=>'','seo_description'=>'','revision'=>true,
+        ],$bo)['data'];
+        $terms=$created['id'];
+        $termsBase='/apibo/contents/'.$terms;
+        $termsUpload=http($termsBase.'/en/documents',201,'POST',token:$bo,file:$file)['data']['id'];
+        $payload=['generation'=>$created['generation'],'title'=>'Qualification terms','body'=>'<p>First contract</p>',
+            'seo_title'=>'','seo_description'=>'','attachments'=>[$termsUpload]];
+        http($termsBase.'/en/publish-draft',200,'PUT',$payload,$bo);
+        $detail=http($termsBase,200,token:$bo)['data'];
+        ensure($detail['revision']===true && $detail['locales'][0]['official_version']===1,'First official version missing.');
+        $env=(new Dotenv())->parse(file_get_contents($backend.'/.env.local'));
+        $documentService=new DocumentService(new DocumentRepository($db),new LocalStorageOperator($env['STORAGE_ROOT']),new StorageUrlResolver('https://cdn.qualification.test'));
+        $acceptances=new ContentAcceptance($db,new ContentRepository($db),new EditorialHtml(),$documentService);
+        $proof=$acceptances->accept(new AcceptanceSubject('app','7'),$terms,'en',1,true);
+        $proofPath=$acceptanceBase.'/'.$terms.'/en/1';
+        ensure(http($proofPath,200,token:$app)['data']===$proof,'Actual authenticated proof mismatch.');
+        ensure(count(http($acceptanceBase,200,token:$app)['data']['items'])===1,'Holder catalogue mismatch.');
+        http($proofPath,401,token:$bo);
+        $db->insert('symsvel_users',['id'=>8,'email'=>'other@qualification.test',
+            'password_hash'=>password_hash('Qualification-Only-2026!',PASSWORD_ARGON2ID),'enabled'=>1,
+            'created_at'=>'2026-12-01 00:00:00','email_verified_at'=>'2026-12-01 00:00:00']);
+        $other=$issuer->issue(new TokenSubject('app',8),$now)->access->raw;
+        ensure(http($acceptanceBase,200,token:$other)['data']['items']===[],'Foreign acceptance leaked.');
+        http($proofPath,404,token:$other);
+        http($proofPath.'/media/'.$termsUpload,404,token:$other);
+        http($termsBase.'/revision-mode',200,'PUT',[
+            'revision'=>false,'revision_generation'=>$detail['revision_generation'],'confirm_disable'=>true,
+        ],$bo);
+        $plan=http($termsBase.'/deletion',200,token:$bo)['data'];
+        http($termsBase,200,'DELETE',['strategy'=>'trash','target'=>null,'generation'=>$plan['generation']],$bo);
+        http($termsBase,404,token:$bo);
+        ensure(http($proofPath,200,token:$app)['data']===$proof,'Retained proof changed after disable/trash.');
+        ensure(http($proofPath.'/media/'.$termsUpload,200,token:$app,binary:true,binaryMime:'text/plain')['bytes']==='Editorial attachment fixture.','Historical holder media mismatch.');
+        $db->update('symsvel_users',['enabled'=>0],['id'=>8]);
+        http($acceptanceBase,401,token:$other);
+    }
+    echo "Real editorial publication, private file download/revocation, GDPR declaration, native menus and authenticated evidence passed.\n";
 } finally {
     $db->close();
 }

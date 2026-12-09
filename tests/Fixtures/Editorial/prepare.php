@@ -16,7 +16,7 @@ if ($operation !== 'repositories') {
 }
 $file = $target.'/composer.json';
 $manifest = json_decode(file_get_contents($file),true,512,JSON_THROW_ON_ERROR);
-foreach (['module-auth','module-contents','module-menus','module-gdpr'] as $slug) {
+foreach (['module-auth','module-contents','module-menus','module-gdpr','module-documents','module-languages'] as $slug) {
     $source = realpath($sources.'/'.$slug);
     $package = 'symsvel-framework/'.$slug;
     if ($source === false || !is_file($source.'/composer.json')
