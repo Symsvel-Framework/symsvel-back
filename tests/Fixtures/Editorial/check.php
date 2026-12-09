@@ -91,6 +91,9 @@ try {
         http('/apibo/menus/native/front/shell.footer',404,token:$bo);
         http('/apibo/menus/native/app/shell.main',404,token:$bo);
     }
+    $context=http('/apibo/contents/context',200,token:$bo)['data'];
+    ensure($context['multilingual']===false && $context['canEdit'] && $context['canPublish'],'Native editorial context mismatch.');
+    ensure(array_column(array_values(array_filter($context['languages'],static fn(array $row):bool=>$row['primary'])),'iso_code')===['en'],'Editorial primary language mismatch.');
     $definitions=array_column(http('/apibo/contents/definitions',200,token:$bo)['data'],null,'key');
     ensure(array_key_exists('gdpr.privacy_policy',$definitions),'Actual GDPR provider missing from Contents catalogue.');
     ensure($definitions['gdpr.privacy_policy']['id']===null,'Implicit editorial creation.');
@@ -142,6 +145,57 @@ try {
     } else {
         http('/apiopen/menus/front/en/shell.footer',404);
         ensure(http('/apibo/menus/content/'.$id,200,token:$bo)['data']===[],'BO-only editorial selector exposed absent destinations.');
+    }
+    // Real editorial hierarchy and membership bridge, not seeded tree rows.
+    $section=http('/apibo/contents',201,'POST',['kind'=>'section'],$bo)['data']['id'];
+    $article=http('/apibo/contents',201,'POST',['kind'=>'page'],$bo)['data']['id'];
+    foreach ([$section=>'qualification-section',$article=>'qualification-article'] as $contentId=>$slug) {
+        $path='/apibo/contents/'.$contentId;
+        http($path.'/locales',201,'POST',['locale'=>'en','slug'=>$slug],$bo);
+        http($path.'/en/draft',200,'PUT',['generation'=>0,'title'=>$slug,'body'=>'<p>Text</p>','seo_title'=>'','seo_description'=>''],$bo);
+        http($path.'/en/publish',200,'POST',['generation'=>1,'draft_revision'=>1],$bo);
+        http($path.'/exposure/front',200,'PUT',['generation'=>0,'visibility'=>'public'],$bo);
+    }
+    $articleMembership='/apibo/menus/content/'.$article;
+    $selectionFor=static fn(array $rows,array $keys):array=>array_map(static fn(array $row):array=>[
+        'scope'=>$row['scope'],'key'=>$row['key'],'generation'=>$row['generation'],
+        'placementGeneration'=>$row['placementGeneration'],'selected'=>in_array($row['scope'].':'.$row['key'],$keys,true),
+    ],$rows);
+    if ($variant==='all') {
+        $choices=http($articleMembership,200,token:$bo)['data'];
+        $saved=http($articleMembership,200,'PUT',['selection'=>$selectionFor($choices,['front:shell.footer'])],$bo)['data'];
+        ensure(count(array_filter($saved,static fn(array $row):bool=>$row['selected']))===1,'Solo article association failed.');
+        $before=http('/apibo/menus/native/front/shell.footer',200,token:$bo)['data'];
+    } else {
+        ensure(http($articleMembership,200,token:$bo)['data']===[],'BO-only article has menu destinations.');
+    }
+    $articlePath='/apibo/contents/'.$article;
+    $generation=http($articlePath,200,token:$bo)['data']['structure_generation'];
+    $moved=http($articlePath.'/structure',200,'PUT',['generation'=>$generation,'parent_id'=>$section,'before'=>null],$bo)['data']['generation'];
+    $child=http('/apiopen/contents/front/en/pages/qualification-article',200)['data'];
+    ensure(($child['navigation']['parent']['id']??null)===$section,'Published parent link missing.');
+    $parent=http('/apiopen/contents/front/en/pages/qualification-section',200)['data'];
+    ensure(array_column($parent['navigation']['articles']['items'],'id')===[$article],'Published child collection mismatch.');
+    ensure(array_column(http('/apiopen/contents/front/en/id/'.$section.'/children/page?offset=0',200)['data']['items'],'id')===[$article],'Public child endpoint mismatch.');
+    if ($variant==='all') {
+        $attached=http($articleMembership,200,token:$bo)['data'];
+        ensure(count(array_filter($attached,static fn(array $row):bool=>$row['eligible']))===0,'Attached article still eligible for new links.');
+        ensure(count(array_filter($attached,static fn(array $row):bool=>$row['selected']))===1,'Move removed an existing membership.');
+        ensure(http('/apibo/menus/native/front/shell.footer',200,token:$bo)['data']===$before,'Move changed the menu tree or generations.');
+        http($articleMembership,400,'PUT',['selection'=>$selectionFor($attached,['front:shell.footer','front:shell.main'])],$bo);
+        ensure(http('/apibo/menus/native/front/shell.footer',200,token:$bo)['data']===$before,'Rejected selection changed the footer.');
+        $links=http('/apiopen/menus/front/en/shell.footer',200)['data'];
+        ensure(in_array('/pages/en/qualification-article',array_column($links,'href'),true),'Existing published article link disappeared.');
+        http($articleMembership,200,'PUT',['selection'=>$selectionFor($attached,[])],$bo);
+        ensure(!in_array('/pages/en/qualification-article',array_column(http('/apiopen/menus/front/en/shell.footer',200)['data'],'href'),true),'Explicit removal failed.');
+    }
+    http($articlePath.'/structure',200,'PUT',['generation'=>$moved,'parent_id'=>null,'before'=>null],$bo);
+    ensure(http('/apiopen/contents/front/en/pages/qualification-article',200)['data']['navigation']['parent']===null,'Solo article still has a parent.');
+    if ($variant==='all') {
+        $choices=http($articleMembership,200,token:$bo)['data'];
+        ensure(count(array_filter($choices,static fn(array $row):bool=>$row['eligible']))===5,'Standalone eligibility not restored.');
+        $saved=http($articleMembership,200,'PUT',['selection'=>$selectionFor($choices,['front:shell.footer'])],$bo)['data'];
+        http($articleMembership,200,'PUT',['selection'=>$selectionFor($saved,[])],$bo);
     }
     $route=['id'=>1,'parent'=>null,'position'=>0,'kind'=>'route','target'=>'native.contents','labels'=>[]];
     $payload=['generation'=>0,'placementGeneration'=>0,'enabled'=>true,'items'=>[$route]];
