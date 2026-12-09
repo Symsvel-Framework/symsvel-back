@@ -197,6 +197,45 @@ try {
         $saved=http($articleMembership,200,'PUT',['selection'=>$selectionFor($choices,['front:shell.footer'])],$bo)['data'];
         http($articleMembership,200,'PUT',['selection'=>$selectionFor($saved,[])],$bo);
     }
+    // Qualify deletion against actual installed modules and public HTTP routes.
+    $sectionPath='/apibo/contents/'.$section;
+    $sectionMembership='/apibo/menus/content/'.$section;
+    if ($variant==='all') {
+        $choices=http($sectionMembership,200,token:$bo)['data'];
+        http($sectionMembership,200,'PUT',['selection'=>$selectionFor($choices,['front:shell.footer'])],$bo);
+        ensure(in_array('/pages/en/qualification-section',array_column(http('/apiopen/menus/front/en/shell.footer',200)['data'],'href'),true),'Section link missing before deletion.');
+    }
+    $generation=http($articlePath,200,token:$bo)['data']['structure_generation'];
+    http($articlePath.'/structure',200,'PUT',['generation'=>$generation,'parent_id'=>$section,'before'=>null],$bo);
+    $plan=http($sectionPath.'/deletion',200,token:$bo)['data'];
+    ensure($plan['sections']===0 && $plan['articles']===1,'Deletion descendant counts mismatch.');
+    http($sectionPath,200,'DELETE',['strategy'=>'move','target'=>null,'generation'=>$plan['generation']],$bo);
+    http('/apiopen/contents/front/en/pages/qualification-section',404);
+    ensure(http('/apiopen/contents/front/en/pages/qualification-article',200)['data']['navigation']['parent']===null,'Relocated article publication was lost.');
+    http($sectionPath,404,token:$bo);
+    if ($variant==='all') {
+        $trashed=http($sectionMembership,200,token:$bo)['data'];
+        ensure(count(array_filter($trashed,static fn(array $row):bool=>$row['eligible']))===0,'Trashed section eligible for new links.');
+        ensure(count(array_filter($trashed,static fn(array $row):bool=>$row['selected']))===1,'Trashed section membership was silently erased.');
+        ensure(!in_array('/pages/en/qualification-section',array_column(http('/apiopen/menus/front/en/shell.footer',200)['data'],'href'),true),'Trashed section remained publicly linked.');
+        http($sectionMembership,400,'PUT',['selection'=>$selectionFor($trashed,['front:shell.footer','front:shell.main'])],$bo);
+        http($sectionMembership,200,'PUT',['selection'=>$selectionFor($trashed,[])],$bo);
+    }
+    $trash=http('/apibo/contents/trash',200,token:$bo)['data'];
+    ensure(in_array($section,array_column($trash['items'],'id'),true),'Deleted section absent from trash.');
+    http($sectionPath.'/restore-trash',200,'POST',['generation'=>$trash['generation']],$bo);
+    http($sectionPath,200,token:$bo);
+    http('/apiopen/contents/front/en/pages/qualification-section',404);
+    $generation=http($articlePath,200,token:$bo)['data']['structure_generation'];
+    http($articlePath.'/structure',200,'PUT',['generation'=>$generation,'parent_id'=>$section,'before'=>null],$bo);
+    $plan=http($sectionPath.'/deletion',200,token:$bo)['data'];
+    http($sectionPath,200,'DELETE',['strategy'=>'trash','target'=>null,'generation'=>$plan['generation']],$bo);
+    http('/apiopen/contents/front/en/pages/qualification-article',404);
+    $trash=http('/apibo/contents/trash',200,token:$bo)['data'];
+    ensure(in_array($article,array_column($trash['items'],'id'),true),'Recursive deletion missed article.');
+    http($sectionPath.'/restore-trash',200,'POST',['generation'=>$trash['generation']],$bo);
+    ensure(http($articlePath,200,token:$bo)['data']['parent_id']===$section,'Restored batch lost child relationship.');
+    http('/apiopen/contents/front/en/pages/qualification-article',404);
     $route=['id'=>1,'parent'=>null,'position'=>0,'kind'=>'route','target'=>'native.contents','labels'=>[]];
     $payload=['generation'=>0,'placementGeneration'=>0,'enabled'=>true,'items'=>[$route]];
     $invalidChild=['id'=>2,'parent'=>1,'position'=>0,'kind'=>'separator','target'=>null,'labels'=>[]];
