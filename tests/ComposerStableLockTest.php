@@ -33,7 +33,7 @@ final class ComposerStableLockTest extends TestCase
         $channel = $metadata['channel'] ?? 'stable';
         self::assertContains($channel, ['stable', 'dev']);
         self::assertSame($channel === 'dev' ? 'dev-dev' : '^1.3', $composer['require']['symsvel-framework/core']);
-        self::assertSame($channel === 'dev' ? 'dev-dev' : '^1.5', $composer['require-dev']['symsvel-framework/tooling']);
+        self::assertSame($channel === 'dev' ? 'dev-dev' : '^1.6', $composer['require-dev']['symsvel-framework/tooling']);
 
         // Equivalent to Composer\Package\Locker::getContentHash(), using
         // Composer's JsonFile::encode($relevantContent, 0) representation.
@@ -62,7 +62,7 @@ final class ComposerStableLockTest extends TestCase
                 self::assertSame('dev-dev', $version);
             } else {
                 self::assertMatchesRegularExpression('/^v\d+\.\d+\.\d+$/D', $version);
-                $minimum = $name === 'symsvel-framework/tooling' ? '1.5.0' : '1.3.0';
+                $minimum = $name === 'symsvel-framework/tooling' ? '1.6.0' : '1.3.0';
                 self::assertTrue(version_compare(ltrim($version, 'v'), $minimum, '>='), $name.' version too old: '.$version);
             }
             self::assertMatchesRegularExpression('/^[a-f0-9]{40}$/D', $package['source']['reference']);

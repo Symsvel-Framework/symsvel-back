@@ -119,3 +119,13 @@ FR : les assemblages HTTP BO seul et complet épinglent la version candidate Con
 ## Qualification de promotion éditoriale / Editorial promotion qualification
 
 FR : l'assemblage HTTP épingle les candidats dev Contents `50239355`, Menus `a34fc67b`, Documents `04b7cd4d`, Languages `94f91834` ainsi que Tooling/Auth/GDPR déjà qualifiés. Les sources path sont vérifiées par SHA et verrou Composer ; le solveur indépendant conserve son rôle. La variante complète crée un document légal versionné, enregistre une acceptation explicite via le contrat serveur de Contents dans la fixture isolée, vérifie la lecture HTTP du titulaire, le refus BO et autre compte, la conservation de la preuve et du média après désactivation/corbeille et le refus d'un compte désactivé. BO seul refuse l'accès sans App. Pas de nouvelle logique métier Back. Le contrôle de transport Composer reste bloquant ; aucun contournement de l'authentification ni des audits. EN: the HTTP assembly pins qualified dev candidates Contents `50239355`, Menus `a34fc67b`, Documents `04b7cd4d`, Languages `94f91834` alongside the existing Tooling/Auth/GDPR candidates. Path sources are verified by SHA and Composer lock; the independent solver remains unchanged. The full variant creates versioned legal content, records explicit evidence through Contents' trusted service in the isolated fixture, checks actual holder HTTP reads, BO/other-account denial, retained proof and media after disabling/trash, and inactive-account rejection. BO-only denies access without App. No Back business logic. Composer transport remains a blocking check; authentication and audits are not bypassed.
+
+## Verrou stable éditorial / Stable editorial lock
+
+FR : Back requiert Tooling `^1.6` pour la promotion éditoriale ; Composer doit verrouiller la release stable v1.6.0 au commit qualifié `fc7b1eed`. Le canal dev conserve ses contraintes `dev-dev`. Validation Composer, audit du verrou et CI de PR avant release Back.
+
+EN: Back requires Tooling `^1.6` for the editorial promotion; Composer must lock stable v1.6.0 at qualified commit `fc7b1eed`. The dev channel retains `dev-dev` constraints. Composer validation, lock audit and PR CI precede the Back release.
+
+FR : `ComposerStableLockTest` vérifie la contrainte stable `^1.6` et le minimum verrouillé Tooling `1.6.0` ; les assertions du canal `dev-dev`, de fraîcheur du verrou et d'intégrité des références restent inchangées.
+
+EN: `ComposerStableLockTest` checks the stable `^1.6` constraint and locked Tooling minimum `1.6.0`; dev-dev channel, lock freshness and reference integrity assertions are unchanged.
