@@ -11,7 +11,9 @@
     "symsvel-framework/module-languages",
     "symsvel-framework/module-countries",
     "symsvel-framework/module-gdpr",
-    "symsvel-framework/module-documents"
+    "symsvel-framework/module-documents",
+    "symsvel-framework/module-contents",
+    "symsvel-framework/module-menus"
   ],
   "components": {
     "app": [
