@@ -125,3 +125,7 @@ FR : l'assemblage HTTP épingle les candidats dev Contents `50239355`, Menus `a3
 FR : Back requiert Tooling `^1.6` pour la promotion éditoriale ; Composer doit verrouiller la release stable v1.6.0 au commit qualifié `fc7b1eed`. Le canal dev conserve ses contraintes `dev-dev`. Validation Composer, audit du verrou et CI de PR avant release Back.
 
 EN: Back requires Tooling `^1.6` for the editorial promotion; Composer must lock stable v1.6.0 at qualified commit `fc7b1eed`. The dev channel retains `dev-dev` constraints. Composer validation, lock audit and PR CI precede the Back release.
+
+FR : `ComposerStableLockTest` vérifie la contrainte stable `^1.6` et le minimum verrouillé Tooling `1.6.0` ; les assertions du canal `dev-dev`, de fraîcheur du verrou et d'intégrité des références restent inchangées.
+
+EN: `ComposerStableLockTest` checks the stable `^1.6` constraint and locked Tooling minimum `1.6.0`; dev-dev channel, lock freshness and reference integrity assertions are unchanged.
