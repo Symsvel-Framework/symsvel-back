@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a73fdee6e62de09a2a7b2f0bc3bb3010",
+    "content-hash": "133a9d0ab5d39a771113c85c4c423bab",
     "packages": [
         {
             "name": "doctrine/collections",
@@ -10270,16 +10270,16 @@
         },
         {
             "name": "symsvel-framework/tooling",
-            "version": "v1.5.0",
+            "version": "v1.6.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Symsvel-Framework/symsvel-tooling.git",
-                "reference": "7fe034da84ad04af37d6805ef256597fefb6f5dd"
+                "reference": "fc7b1eed51e89685597ed89879060811088ec22e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/Symsvel-Framework/symsvel-tooling/zipball/7fe034da84ad04af37d6805ef256597fefb6f5dd",
-                "reference": "7fe034da84ad04af37d6805ef256597fefb6f5dd",
+                "url": "https://api.github.com/repos/Symsvel-Framework/symsvel-tooling/zipball/fc7b1eed51e89685597ed89879060811088ec22e",
+                "reference": "fc7b1eed51e89685597ed89879060811088ec22e",
                 "shasum": ""
             },
             "require": {
@@ -10399,10 +10399,10 @@
             ],
             "description": "SymSvel development tooling Symfony bundle",
             "support": {
-                "source": "https://github.com/Symsvel-Framework/symsvel-tooling/tree/v1.5.0",
+                "source": "https://github.com/Symsvel-Framework/symsvel-tooling/tree/v1.6.0",
                 "issues": "https://github.com/Symsvel-Framework/symsvel-tooling/issues"
             },
-            "time": "2026-12-06T06:44:18+00:00"
+            "time": "2026-12-09T18:26:32+00:00"
         }
     ],
     "aliases": [],
