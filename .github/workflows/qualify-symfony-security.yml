@@ -87,7 +87,12 @@ jobs:
           cp "$RUNNER_TEMP/symsvel-security-manifest.json" composer.json
           git diff --exit-code -- composer.json
           # Restore only the normal Composer manifest hash after restoring Satis.
-          php -r 'require "phar://".$argv[1]."/vendor/autoload.php"; $p="composer.lock"; $s=file_get_contents($p); $old=json_decode($s,true,512,JSON_THROW_ON_ERROR)["content-hash"]; $h=\Composer\Package\Locker::getContentHash(file_get_contents("composer.json")); $s=str_replace(sprintf("\"content-hash\": \"%s\"",$old),sprintf("\"content-hash\": \"%s\"",$h),$s,$count); if($count!==1)throw new RuntimeException("Unexpected Composer lock content hash"); file_put_contents($p,$s);' "$(command -v composer)"
+          helper="$(mktemp -d "$RUNNER_TEMP/symsvel-composer-hash.XXXXXX")"
+          version="$(composer --version --no-ansi | sed -n 's/^Composer version \([0-9][0-9.]*\).*/\1/p')"
+          test -n "$version"
+          printf '{"name":"symsvel/lock-hash-qualification","type":"project","require":{}}\n' > "$helper/composer.json"
+          composer --working-dir="$helper" require "composer/composer:$version" --no-interaction --prefer-dist --no-plugins --no-scripts --no-progress
+          php -r 'require $argv[1]."/vendor/autoload.php"; $p="composer.lock"; $s=file_get_contents($p); $old=json_decode($s,true,512,JSON_THROW_ON_ERROR)["content-hash"]; $h=\Composer\Package\Locker::getContentHash(file_get_contents("composer.json")); $s=str_replace(sprintf("\"content-hash\": \"%s\"",$old),sprintf("\"content-hash\": \"%s\"",$h),$s,$count); if($count!==1)throw new RuntimeException("Unexpected Composer lock content hash"); file_put_contents($p,$s);' "$helper"
           composer validate --strict --no-check-publish
           composer audit --locked
           composer audit --locked --no-dev
