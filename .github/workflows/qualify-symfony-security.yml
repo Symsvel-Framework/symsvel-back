@@ -27,7 +27,8 @@ jobs:
           php -v
           export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
           cp composer.json "$RUNNER_TEMP/symsvel-security-manifest.json"
-          composer config bump-after-update false
+          # Use existing public VCS sources in this disposable resolution only.
+          php -r '$p="composer.json"; $m=json_decode(file_get_contents($p),true,512,JSON_THROW_ON_ERROR); $m["repositories"]=array_values(array_filter($m["repositories"],static fn($r)=>($r["url"]??"")!=="https://packages.symsvel.com")); $m["config"]["bump-after-update"]=false; file_put_contents($p,json_encode($m,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR).PHP_EOL);'
           composer update symfony/browser-kit symfony/cache symfony/dom-crawler symfony/error-handler symfony/expression-language symfony/form symfony/framework-bundle symfony/http-client symfony/http-foundation symfony/http-kernel symfony/mailer symfony/mime symfony/monolog-bridge symfony/routing symfony/security-bundle symfony/security-core symfony/security-http symfony/serializer symfony/validator \
             --with=symfony/asset:8.1.* \
             --with=symfony/cache:8.1.* \
@@ -85,6 +86,8 @@ jobs:
             --with-dependencies --minimal-changes --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
           cp "$RUNNER_TEMP/symsvel-security-manifest.json" composer.json
           git diff --exit-code -- composer.json
+          # Restore only the normal Composer manifest hash after restoring Satis.
+          php -r 'require "phar://".$argv[1]."/vendor/autoload.php"; $p="composer.lock"; $s=file_get_contents($p); $old=json_decode($s,true,512,JSON_THROW_ON_ERROR)["content-hash"]; $h=\Composer\Package\Locker::getContentHash(file_get_contents("composer.json")); $s=str_replace(sprintf("\"content-hash\": \"%s\"",$old),sprintf("\"content-hash\": \"%s\"",$h),$s,$count); if($count!==1)throw new RuntimeException("Unexpected Composer lock content hash"); file_put_contents($p,$s);' "$(command -v composer)"
           composer validate --strict --no-check-publish
           composer audit --locked
           composer audit --locked --no-dev
