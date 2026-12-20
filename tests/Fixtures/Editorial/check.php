@@ -107,6 +107,42 @@ try {
         http('/apiopen/contents/front/fr/id/'.$e['content'],404);
         ensure((int)$db->fetchOne('SELECT COUNT(*) FROM symsvel_content_public_projections')===0,'Withdrawal recovery left unresolved obligations.');
         ensure(hash_file('sha256',$storage.'/private/'.$e['original'])===$e['original_digest'],'Recovery modified original.');
+        // Reuse the private source under a different role after recovery.
+        $upload=$e['upload'];
+        $prepared=http($path.'/fr/images/'.$upload.'/cover',200,'POST',token:$bo)['data'];
+        ensure($prepared['document']['id']===$upload,'Cover preparation changed the source identity.');
+        http($path.'/fr/publish-draft',200,'PUT',[
+            'generation'=>2,'title'=>'Native cover','body'=>'<p>Test image</p>',
+            'seo_title'=>'','seo_description'=>'','attachments'=>[],'cover_id'=>$upload,
+        ],$bo);
+        $coverUrl=null;
+        foreach (['front','app'] as $scope) {
+            $page='/apiopen/contents/'.$scope.'/fr/id/'.$e['content'];
+            http($page,404);
+            $exposure=http($path,200,token:$bo)['data']['exposure'][$scope];
+            ensure($exposure['visibility']==='hidden','Publication changed hidden exposure.');
+            http($path.'/exposure/'.$scope,200,'PUT',['generation'=>$exposure['generation'],'visibility'=>'public'],$bo);
+            $published=http($page,200)['data'];
+            ensure($published['attachments']===[] && $published['cover']['id']===$upload,'Cover leaked into the gallery or changed identity.');
+            $slots=$published['cover']['variants'];
+            ensure(array_keys($slots)===['cover'],'Unexpected cover slots.');
+            $url=$slots['cover'];
+            ensure(preg_match('~\Ahttp://127\.0\.0\.1:18766/media/(image-projections/[a-f0-9]{32}\.[a-z]+)\z~D',$url,$parts)===1,'Invalid cover URL.');
+            $coverUrl??=$url;
+            ensure($url===$coverUrl && !in_array($url,$e['urls'],true),'Cover sharing or URL rotation failed.');
+            $coverPath=$storage.'/public/'.$parts[1];
+            qaStaticGet($url,$coverPath);
+        }
+        qaInterruptedMedia($e['urls'],$e['key'],$storage,true);
+        foreach (['front','app'] as $scope) {
+            $exposure=http($path,200,token:$bo)['data']['exposure'][$scope];
+            http($path.'/exposure/'.$scope,200,'PUT',['generation'=>$exposure['generation'],'visibility'=>'hidden'],$bo);
+            http('/apiopen/contents/'.$scope.'/fr/id/'.$e['content'],404);
+            qaStaticGet($coverUrl,$scope==='front' ? $coverPath : null);
+        }
+        ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Cover withdrawal left public bytes.');
+        ensure((int)$db->fetchOne('SELECT COUNT(*) FROM symsvel_content_public_projections')===0,'Cover withdrawal left journal entries.');
+        ensure(hash_file('sha256',$storage.'/private/'.$e['original'])===$e['original_digest'],'Cover processing modified the private source.');
         echo "Real Tooling recovery followed by explicit current CAS completed all withdrawals.\n";
         return;
     }

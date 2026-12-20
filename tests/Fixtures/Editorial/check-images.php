@@ -104,6 +104,6 @@ ensure(count(glob($storage.'/public/image-projections/*')?:[])===3,'Remaining wi
 qaInterruptedMedia($interrupted,$first['storage_key'],$storage);
 file_put_contents(dirname($backend).'/.symsvel/qa-image-recovery.json',json_encode([
     'id'=>$first['id'],'key'=>$first['storage_key'],'content'=>$imageId,
-    'urls'=>$interrupted,'original'=>$original,'original_digest'=>$originalDigest,
+    'urls'=>$interrupted,'upload'=>$upload,'original'=>$original,'original_digest'=>$originalDigest,
 ],JSON_THROW_ON_ERROR));
 echo "Real HTTP interruption leaves committed metadata and explicit recovery evidence.\n";
