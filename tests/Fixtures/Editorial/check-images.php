@@ -41,13 +41,31 @@ ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Unexposed langua
 http($imageBase.'/en/publish-draft',200,'PUT',$draft,$bo);
 $variantsFor=static fn(string $scope,string $locale):array=>http($pageFor($scope,$locale),200)['data']['attachments'][0]['variants'];
 $variants=$variantsFor('front','en');
-$filesFor=static function(array $variants)use($storage):array {
+// Preserve the emitted URL and Host, connecting to the isolated static listener.
+$staticGet=static function(string $url, ?string $expectedPath=null):void {
+    $request=curl_init($url);
+    curl_setopt_array($request,[
+        CURLOPT_CONNECT_TO=>['127.0.0.1:18766:127.0.0.1:18767'],
+        CURLOPT_PROXY=>'', CURLOPT_RETURNTRANSFER=>true, CURLOPT_TIMEOUT=>5,
+    ]);
+    $body=curl_exec($request);
+    ensure(is_string($body),'Static HTTP transport failed.');
+    ensure(curl_getinfo($request,CURLINFO_RESPONSE_CODE)===($expectedPath===null ? 404 : 200),'Unexpected static HTTP status.');
+    if ($expectedPath!==null) {
+        ensure(curl_getinfo($request,CURLINFO_CONTENT_TYPE)===getimagesize($expectedPath)['mime'],'Incorrect static image type.');
+        ensure(hash('sha256',$body)===hash_file('sha256',$expectedPath),'Static bytes differ from projection.');
+    }
+};
+$staticGet('http://127.0.0.1:18766/media/'.$original);
+$staticGet('http://127.0.0.1:18766/private/'.$original);
+$filesFor=static function(array $variants)use($storage,$staticGet):array {
     ensure(count($variants)===4 && array_diff(['thumbnail','list','cover','modal'],array_keys($variants))===[],'Managed image variants incomplete.');
     $paths=[];
     foreach ($variants as $url) {
         ensure(is_string($url) && preg_match('~\Ahttp://127\.0\.0\.1:18766/media/(image-projections/[a-f0-9]{32}\.[a-z]+)\z~D',$url,$m)===1,'Public image URL not a native projection.');
         $path=$storage.'/public/'.$m[1];
         ensure(is_file($path) && getimagesize($path)!==false,'Missing or invalid projected raster.');
+        $staticGet($url,$path);
         $paths[]=$path;
     }
     ensure(count(array_unique($paths))===4,'Projection IDs unexpectedly reused between slots.');
@@ -62,17 +80,21 @@ ensure($variantsFor('front','fr')===$variants && $variantsFor('app','fr')===$var
 ensure((int)$db->fetchOne('SELECT COUNT(*) FROM symsvel_content_public_destinations')===16,'Unexpected shared destination count.');
 http($imageBase.'/en/unpublish',200,'POST',['generation'=>2,'published_revision'=>1],$bo);
 ensure($variantsFor('front','fr')===$variants,'Withdrawal disrupted the remaining locale.');
+$filesFor($variants);
 http('/apibo/settings/languages.multilingual',200,'PUT',['value'=>false],$bo);
 http($pageFor('front','fr'),404);
 ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Last destination removal left public bytes.');
 foreach ($paths as $path) ensure(!file_exists($path),'Old public URL retained bytes.');
 http('/apibo/settings/languages.multilingual',200,'PUT',['value'=>true],$bo);
+foreach ($variants as $url) $staticGet($url);
 $new=$variantsFor('front','fr');
 $filesFor($new);
+foreach ($variants as $url) $staticGet($url);
 ensure(array_intersect($variants,$new)===[],'Withdrawn immutable URL was reused.');
 http('/apibo/languages/fr',200,'PATCH',['active'=>false,'pre_open'=>true],$bo);
 http($pageFor('front','fr'),404);
 ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Language deactivation did not withdraw last public files.');
+foreach ($new as $url) $staticGet($url);
 ensure((int)$db->fetchOne('SELECT COUNT(*) FROM symsvel_content_public_projections')===0,'Projection ledger has unfinished or retained attempts.');
 ensure(hash_file('sha256',$storage.'/private/'.$original)===$originalDigest,'Last withdrawal modified original bytes.');
 echo "Real native HTTP image import, confirmation, publication, shared scopes/locales and withdrawal passed.\n";

@@ -79,6 +79,14 @@ jobs:
           extensions: ctype, iconv, intl, pdo_sqlite, sodium, curl, fileinfo, dom, mbstring, gd, exif, pcntl, posix
           coverage: none
           tools: composer:v2
+      - name: Install static server for disposable image checks
+        if: matrix.variant == 'all-active'
+        run: |
+          sudo apt-get update -qq
+          cd "$RUNNER_TEMP"
+          apt-get download nginx nginx-common
+          for package in nginx*.deb; do dpkg-deb -x "$package" qa-nginx; done
+          echo "QA_NGINX_ROOT=$RUNNER_TEMP/qa-nginx" >> "$GITHUB_ENV"
       - name: Assemble qualified module candidates and run native HTTP qualification
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}

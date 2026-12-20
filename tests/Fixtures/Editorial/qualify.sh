@@ -11,7 +11,9 @@ if [[ "$variant" == all-active ]]; then active=1; variant=all; fi
 workspace="$(mktemp -d)"
 target="$workspace/backend"
 server_pid=''
+media_pid=''
 cleanup() {
+    if [[ -n "$media_pid" ]]; then kill "$media_pid" 2>/dev/null || true; wait "$media_pid" 2>/dev/null || true; fi
     if [[ -n "$server_pid" ]]; then kill "$server_pid" 2>/dev/null || true; wait "$server_pid" 2>/dev/null || true; fi
     rm -rf -- "$workspace"
 }
@@ -116,6 +118,36 @@ php bin/console cache:clear --env=prod --no-interaction
 php bin/console symsvel:documents:projections:verify --locale=en --no-interaction | grep -F "Projection metadata consistency verified. No physical operation performed."
 php bin/console symsvel:documents:projections:verify --locale=fr --no-interaction | grep -F "Cohérence des métadonnées des projections vérifiée. Aucune opération physique effectuée."
 if [[ "$active" == 1 ]]; then
+    # Separate loopback origin, no PHP fallback or shared cache.
+    cat > "$workspace/nginx.conf" <<EOF
+daemon off;
+master_process off;
+pid $workspace/nginx.pid;
+error_log stderr;
+events {}
+http {
+    access_log off;
+    include $QA_NGINX_ROOT/etc/nginx/mime.types;
+    client_body_temp_path $workspace/body;
+    proxy_temp_path $workspace/proxy;
+    fastcgi_temp_path $workspace/fastcgi;
+    uwsgi_temp_path $workspace/uwsgi;
+    scgi_temp_path $workspace/scgi;
+    server {
+        listen 127.0.0.1:18767;
+        location = /ready { return 204; }
+        location /media/ {
+            alias $workspace/storage/public/;
+            disable_symlinks on;
+        }
+        location / { return 404; }
+    }
+}
+EOF
+    "$QA_NGINX_ROOT/usr/sbin/nginx" -p "$workspace/" -c "$workspace/nginx.conf" -e stderr &
+    media_pid=$!
+    curl -fsS --retry 5 --retry-connrefused --max-time 3 http://127.0.0.1:18767/ready
+    kill -0 "$media_pid"
     # CI-only budgets matching the module's actual synthetic worker test.
     # Setup and first verification above ran with the worker unavailable.
     export SYMSVEL_QA_ENABLE_IMAGES=1
