@@ -86,7 +86,8 @@ $first=$db->fetchAssociative('SELECT p.id,d.storage_key FROM symsvel_content_pub
 ensure(is_array($first) && is_file($storage.'/public/'.$first['storage_key']),'No exact projected file for interrupted withdrawal.');
 ensure(unlink($storage.'/public/'.$first['storage_key']),'Unable to simulate independent removal.');
 $result=http($imageBase.'/exposure/front',503,'PUT',['generation'=>1,'visibility'=>'hidden'],$bo);
-ensure($result===['error'=>['code'=>'committed_write_incomplete']],'Postcommit failure did not retain its distinct HTTP contract.');
+// The real Core response subscriber prepends the functional maintenance snapshot.
+ensure($result===['maintenance'=>false,'error'=>['code'=>'committed_write_incomplete']],'Postcommit failure did not retain its distinct HTTP contract.');
 $exposure=http($imageBase,200,token:$bo)['data']['exposure']['front'];
 ensure($exposure['visibility']==='hidden' && $exposure['generation']===2,'Committed visibility was incorrectly rolled back.');
 http($pageFor('front','fr'),404);
