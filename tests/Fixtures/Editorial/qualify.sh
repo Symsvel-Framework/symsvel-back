@@ -74,38 +74,26 @@ for slug in contents menus gdpr documents; do
     test -f "config/routes/$slug.yaml"
     php -r '$file="config/routes/".$argv[1].".yaml"; $ledger=json_decode(file_get_contents(".symsvel/composer-routes.json"),true,32,JSON_THROW_ON_ERROR); if (($ledger["files"][$file]??null)!==hash_file("sha256",$file)) throw new RuntimeException("Route ownership mismatch ".$file);' "$slug"
 done
-mkdir -p var
-cat > .env.local <<'ENV'
-APP_ENV=prod
-APP_DEBUG=0
-APP_SECRET=symsvel-editorial-qualification-only
-DATABASE_URL="sqlite:///%kernel.project_dir%/var/qualification.sqlite"
-SYMSVEL_BACK_ORIGIN="http://127.0.0.1:18766"
-SYMSVEL_BO_ORIGIN="https://bo.qualification.test"
-SYMSVEL_APP_ORIGIN="https://app.qualification.test"
-SYMSVEL_FRONT_ORIGIN="https://front.qualification.test"
-SYMSVEL_CORS_ALLOW_ORIGIN='^https://(bo|app|front)\.qualification\.test$'
-ENV
-if [[ "$variant" == bo-only ]]; then
-    # Setup publishes empty origins for uninstalled components.
-    sed -i 's|^SYMSVEL_APP_ORIGIN=.*|SYMSVEL_APP_ORIGIN=""|;s|^SYMSVEL_FRONT_ORIGIN=.*|SYMSVEL_FRONT_ORIGIN=""|' .env.local
-fi
-php -r 'require "vendor/autoload.php"; $result=\App\Setup\DocumentStorageSetup::prepare(getcwd(),"",false); \App\Setup\DocumentStorageSetup::assertParameters($result); foreach($result as $key=>$value) echo $key."=".\App\Setup\DocumentStorageSetup::encode($key,$value).PHP_EOL;' >> .env.local
-export APP_ENV=prod APP_DEBUG=0 APP_SECRET=symsvel-editorial-qualification-only
-# Deliberately unavailable worker configuration. Passive reads, Setup and
-# maintenance verification must not instantiate a native image worker.
+# Exercise the real two-phase local HTTP wizard. The worker must remain
+# unresolved throughout setup, migration, settings and translation bootstrap.
+unset APP_ENV APP_DEBUG APP_SECRET DATABASE_URL
 export SYMSVEL_IMAGE_MAX_PIXELS=invalid
+php -r 'require "vendor/autoload.php"; (new \SymSvel\Tooling\Installation\SetupState())->initialize(dirname(getcwd()));'
+php -S 127.0.0.1:18766 -t public public/index.php > "$workspace/setup-http.log" 2>&1 &
+server_pid=$!
+if ! python3 "$root/tests/Fixtures/Editorial/setup.py" "$workspace" "$variant"; then
+    tail -n 80 "$workspace/setup-http.log" >&2
+    if [[ -f "$workspace/.symsvel/setup-error.log" ]]; then tail -n 60 "$workspace/.symsvel/setup-error.log" >&2; fi
+    exit 1
+fi
+kill "$server_pid"
+wait "$server_pid" 2>/dev/null || true
+server_pid=''
+# Use the actual persisted Setup secret, origins, storage and database.
+# Change only the runtime environment for the prod-kernel qualification.
+export APP_ENV=prod APP_DEBUG=0
 export DATABASE_URL="sqlite:///$target/var/qualification.sqlite"
-printf '{"schema":1,"status":"running"}\n' > ../.symsvel/setup.json
 php bin/console lint:container --env=prod --no-interaction
-php bin/console doctrine:migrations:execute 'DoctrineMigrations\Version20000000000000' --up --no-interaction
-php bin/console symsvel:module:migrations:compile --source=composer --workspace="$workspace" --execute --setup-initial --no-interaction
-php bin/console symsvel:settings:sync --no-interaction
-printf '%s' '{"language":"en"}' | php bin/console symsvel:languages:bootstrap:stdin --no-interaction
-printf '{"schema":1,"status":"database_ready"}\n' > ../.symsvel/setup.json
-printf '%s' '{"email":"dev@qualification.test","password":"Qualification-Only-2026!","language":"en"}' | php bin/console symsvel:admins:bootstrap:stdin --no-interaction
-php bin/console symsvel:admins:bootstrap:verify --no-interaction
-printf '{"schema":1,"status":"completed"}\n' > ../.symsvel/setup.json
 php bin/console cache:clear --env=prod --no-interaction
 php bin/console symsvel:documents:projections:verify --locale=en --no-interaction | grep -F "Projection metadata consistency verified. No physical operation performed."
 php bin/console symsvel:documents:projections:verify --locale=fr --no-interaction | grep -F "Cohérence des métadonnées des projections vérifiée. Aucune opération physique effectuée."
