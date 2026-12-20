@@ -74,6 +74,15 @@ for slug in contents menus gdpr documents; do
     test -f "config/routes/$slug.yaml"
     php -r '$file="config/routes/".$argv[1].".yaml"; $ledger=json_decode(file_get_contents(".symsvel/composer-routes.json"),true,32,JSON_THROW_ON_ERROR); if (($ledger["files"][$file]??null)!==hash_file("sha256",$file)) throw new RuntimeException("Route ownership mismatch ".$file);' "$slug"
 done
+# The CLI ordinarily stages the translation manifest from the installed
+# module graph and interface destinations. Use the same native collector.
+# The transient empty directories select scopes only; no static host build
+# is claimed by this backend qualification.
+scopes=(bo)
+if [[ "$variant" == all ]]; then scopes+=(app front); fi
+for scope in "${scopes[@]}"; do mkdir "$workspace/$scope"; done
+php -r 'require "vendor/autoload.php"; $backend=getcwd(); $modules=(new \SymSvel\Tooling\Module\ComposerModuleSynchronizer())->prepare($backend); $catalog=new \SymSvel\Tooling\I18n\TranslationSourceCatalog(); $inventory=$catalog->collect($backend,$modules); $count=$catalog->assertNativeBilingual($inventory); $catalog->publish($backend,$inventory); echo "Qualified native translation keys: ".$count.PHP_EOL;'
+for scope in "${scopes[@]}"; do rmdir "$workspace/$scope"; done
 # Exercise the real two-phase local HTTP wizard. The worker must remain
 # unresolved throughout setup, migration, settings and translation bootstrap.
 unset APP_ENV APP_DEBUG APP_SECRET DATABASE_URL

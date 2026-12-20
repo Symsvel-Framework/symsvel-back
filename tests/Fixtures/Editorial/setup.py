@@ -3,6 +3,7 @@
 import http.cookiejar
 import json
 import re
+import sqlite3
 import sys
 import time
 import urllib.error
@@ -80,6 +81,21 @@ admin_url, admin_page = request("/setup", {
 if admin_url != origin + "/setup/admin":
     raise RuntimeError("Database phase did not advance to administrator")
 state("database_ready")
+# The native sync must import actual installed module source dictionaries.
+inventory = json.loads((workspace / "backend/.symsvel/translation-sources.json").read_text())
+expected_texts = {
+    (row["scope"], row["module"] + "." + row["key"], row["language"], row["value"])
+    for row in inventory["entries"] if row["value"].strip()
+}
+expected_scopes = {"bo", "app", "front"} if variant == "all" else {"bo"}
+if not expected_texts or {row[0] for row in expected_texts} != expected_scopes:
+    raise RuntimeError("Missing or unexpected native translation scopes")
+with sqlite3.connect(workspace / "backend/var/qualification.sqlite") as db:
+    stored_texts = set(db.execute(
+        "SELECT scope, translation_key, language, text_value FROM symsvel_translations"
+    ))
+if not expected_texts <= stored_texts:
+    raise RuntimeError("Actual Setup translation synchronization is incomplete")
 request("/api/health", expected=503)
 password = "Qualification-Only-2026!"
 request("/setup/admin", {
