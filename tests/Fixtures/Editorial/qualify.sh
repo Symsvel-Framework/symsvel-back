@@ -96,7 +96,7 @@ fi
 # unresolved throughout setup, migration, settings and translation bootstrap.
 unset APP_ENV APP_DEBUG APP_SECRET DATABASE_URL
 export SYMSVEL_IMAGE_MAX_PIXELS=invalid
-php -r 'require "vendor/autoload.php"; (new \SymSvel\Tooling\Installation\SetupState())->initialize(dirname(getcwd()));'
+php -r 'require "vendor/autoload.php"; (new \SymSvel\Tooling\Installation\SetupState())->initialize(dirname(getcwd())); (new \SymSvel\Tooling\Installation\TechnicalMaintenanceState())->initializeLocks(dirname(getcwd()));'
 php -S 127.0.0.1:18766 -t public public/index.php > "$workspace/setup-http.log" 2>&1 &
 server_pid=$!
 if ! python3 "$root/tests/Fixtures/Editorial/setup.py" "$workspace" "$variant"; then
@@ -133,6 +133,48 @@ done
 if ! php "$root/tests/Fixtures/Editorial/check.php" "$target" "$variant"; then
     tail -n 120 "$workspace/http.log" >&2
     exit 1
+fi
+if [[ "$active" == 1 ]]; then
+    # The HTTP fixture committed hidden visibility but deliberately interrupted
+    # physical withdrawal. The normal verification MUST refuse this state.
+    if php bin/console symsvel:documents:projections:verify --locale=en --no-interaction; then
+        echo 'Incomplete projection was accepted by maintenance.' >&2; exit 1
+    fi
+    # Prove the installed request gate honors the native exclusive lock.
+    # This read-only probe runs with no concurrent writers in this fixture.
+    php -r 'require "vendor/autoload.php"; (new \SymSvel\Tooling\Installation\TechnicalMaintenanceState())->withQuiescedRequests(dirname(getcwd()),true,static function ():void { $curl=curl_init("http://127.0.0.1:18766/api/health"); curl_setopt_array($curl,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>5]); curl_exec($curl); if (curl_getinfo($curl,CURLINFO_RESPONSE_CODE)!==503) throw new RuntimeException("HTTP gate accepted request under exclusive maintenance lock"); });'
+    kill "$server_pid"
+    wait "$server_pid" 2>/dev/null || true
+    server_pid=''
+    # Only the actual verified fixture volume and exact committed intent may
+    # be selected. No destructive command runs before the server stops.
+    readarray -t evidence < <(php -r '$e=json_decode(file_get_contents($argv[1]),true,32,JSON_THROW_ON_ERROR); if (!preg_match("/\\A[a-f0-9]{32}\\z/D",$e["id"]) || !preg_match("~\\Aimage-projections/[a-f0-9]{32}\\.[a-z]+\\z~D",$e["key"]) || !str_starts_with($e["key"],"image-projections/".$e["id"].".")) throw new RuntimeException("Invalid fixture evidence"); echo $e["id"].PHP_EOL.$e["key"].PHP_EOL;' "$workspace/.symsvel/qa-image-recovery.json")
+    [[ "${#evidence[@]}" == 2 ]]
+    id="${evidence[0]}"
+    test "$(realpath "$workspace/storage/public/image-projections")" = "$workspace/storage/public/image-projections"
+    [[ ! -e "$workspace/storage/public/${evidence[1]}" && ! -L "$workspace/storage/public/${evidence[1]}" ]]
+    php bin/console symsvel:documents:recovery:status content-projection "$id" --locale=fr --no-interaction
+    recovery=(symsvel:documents:recover acknowledge-missing-content-projection "$id" --writers-stopped --volume-confirmed --http-gate-confirmed --no-interaction)
+    if php bin/console "${recovery[@]}" --locale=en; then
+        echo 'Missing projection was acknowledged without explicit absence confirmation.' >&2; exit 1
+    fi
+    php bin/console "${recovery[@]}" --absence-confirmed --locale=fr
+    # The other unwithdrawn ready attempts still block maintenance.
+    if php bin/console symsvel:documents:projections:verify --locale=en --no-interaction; then
+        echo 'Remaining withdrawal obligations were silently ignored.' >&2; exit 1
+    fi
+    # An explicit fresh-CAS editorial request can complete the remaining
+    # ready withdrawals after the interrupted intent has been acknowledged.
+    php -S 127.0.0.1:18766 -t public public/index.php >> "$workspace/http.log" 2>&1 &
+    server_pid=$!
+    for attempt in $(seq 1 30); do
+        if curl --silent --fail --output /dev/null http://127.0.0.1:18766/api/health; then break; fi
+        sleep 1
+    done
+    if ! php "$root/tests/Fixtures/Editorial/check.php" "$target" "$variant" recovery; then
+        tail -n 120 "$workspace/http.log" >&2
+        exit 1
+    fi
 fi
 php bin/console symsvel:documents:projections:verify --locale=en --no-interaction
 echo "Qualified real native editorial assembly: $variant"

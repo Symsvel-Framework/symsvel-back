@@ -76,3 +76,24 @@ ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Language deactiv
 ensure((int)$db->fetchOne('SELECT COUNT(*) FROM symsvel_content_public_projections')===0,'Projection ledger has unfinished or retained attempts.');
 ensure(hash_file('sha256',$storage.'/private/'.$original)===$originalDigest,'Last withdrawal modified original bytes.');
 echo "Real native HTTP image import, confirmation, publication, shared scopes/locales and withdrawal passed.\n";
+
+// Simulate interruption after the visibility SQL commit: independent removal
+// of the first exact public file is detected by the normal withdrawal owner.
+http('/apibo/languages/fr',200,'PATCH',['active'=>true,'pre_open'=>false],$bo);
+$filesFor($variantsFor('front','fr'));
+http($imageBase.'/exposure/app',200,'PUT',['generation'=>1,'visibility'=>'hidden'],$bo);
+$first=$db->fetchAssociative('SELECT p.id,d.storage_key FROM symsvel_content_public_projections p JOIN symsvel_documents d ON d.id=p.ready_id ORDER BY p.id LIMIT 1');
+ensure(is_array($first) && is_file($storage.'/public/'.$first['storage_key']),'No exact projected file for interrupted withdrawal.');
+ensure(unlink($storage.'/public/'.$first['storage_key']),'Unable to simulate independent removal.');
+$result=http($imageBase.'/exposure/front',503,'PUT',['generation'=>1,'visibility'=>'hidden'],$bo);
+ensure($result===['error'=>['code'=>'committed_write_incomplete']],'Postcommit failure did not retain its distinct HTTP contract.');
+$exposure=http($imageBase,200,token:$bo)['data']['exposure']['front'];
+ensure($exposure['visibility']==='hidden' && $exposure['generation']===2,'Committed visibility was incorrectly rolled back.');
+http($pageFor('front','fr'),404);
+ensure($db->fetchOne('SELECT state FROM symsvel_content_public_projections WHERE id=?',[$first['id']])==='withdrawing','Interrupted withdrawal intent not retained.');
+ensure(count(glob($storage.'/public/image-projections/*')?:[])===3,'Remaining withdrawals lost their physical evidence.');
+file_put_contents(dirname($backend).'/.symsvel/qa-image-recovery.json',json_encode([
+    'id'=>$first['id'],'key'=>$first['storage_key'],'content'=>$imageId,
+    'original'=>$original,'original_digest'=>$originalDigest,
+],JSON_THROW_ON_ERROR));
+echo "Real HTTP interruption leaves committed metadata and explicit recovery evidence.\n";

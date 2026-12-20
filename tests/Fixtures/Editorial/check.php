@@ -57,6 +57,24 @@ try {
     $issuer=new TokenIssuer(new DbalTokenStore($db),new TokenFactory());
     $now=new DateTimeImmutable('now',new DateTimeZone('UTC'));
     $bo=$issuer->issue(new TokenSubject('bo',$admin),$now)->access->raw;
+    if (($argv[3]??null)==='recovery') {
+        ensure($variant==='all' && getenv('SYMSVEL_QA_ENABLE_IMAGES')==='1','Active recovery fixture required.');
+        $e=json_decode(file_get_contents(dirname($backend).'/.symsvel/qa-image-recovery.json'),true,32,JSON_THROW_ON_ERROR);
+        $path='/apibo/contents/'.$e['content'];
+        $storage=dirname($backend).'/storage';
+        ensure($db->fetchOne('SELECT state FROM symsvel_content_public_projections WHERE id=?',[$e['id']])===false,'Explicit recovery did not acknowledge the interrupted intent.');
+        ensure(count(glob($storage.'/public/image-projections/*')?:[])===3,'Recovery command unexpectedly removed other files.');
+        $current=http($path,200,token:$bo)['data']['exposure']['front'];
+        ensure($current['visibility']==='hidden' && $current['generation']===2,'Committed visibility changed during maintenance.');
+        http($path.'/exposure/front',409,'PUT',['generation'=>1,'visibility'=>'hidden'],$bo);
+        ensure(count(glob($storage.'/public/image-projections/*')?:[])===3,'Stale CAS touched storage.');
+        http($path.'/exposure/front',200,'PUT',['generation'=>$current['generation'],'visibility'=>'hidden'],$bo);
+        ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Explicit fresh-CAS withdrawal left public bytes.');
+        ensure((int)$db->fetchOne('SELECT COUNT(*) FROM symsvel_content_public_projections')===0,'Withdrawal recovery left unresolved obligations.');
+        ensure(hash_file('sha256',$storage.'/private/'.$e['original'])===$e['original_digest'],'Recovery modified original.');
+        echo "Real Tooling recovery followed by explicit current CAS completed all withdrawals.\n";
+        return;
+    }
     $app=null;
     if ($variant==='all') {
         $db->insert('symsvel_users',['id'=>7,'email'=>'user@qualification.test',
