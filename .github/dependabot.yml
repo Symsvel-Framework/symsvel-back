@@ -1,8 +1,4 @@
 version: 2
-registries:
-  symsvel-satis:
-    type: composer-repository
-    url: https://packages.symsvel.com
 multi-ecosystem-groups:
   maintenance:
     target-branch: dev
@@ -14,7 +10,6 @@ multi-ecosystem-groups:
 updates:
   - package-ecosystem: composer
     directory: '/'
-    registries: [symsvel-satis]
     patterns: ['*']
     multi-ecosystem-group: maintenance
     ignore:

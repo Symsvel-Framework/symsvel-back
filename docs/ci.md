@@ -130,11 +130,11 @@ FR : `ComposerStableLockTest` vérifie la contrainte stable `^1.6` et le minimum
 
 EN: `ComposerStableLockTest` checks the stable `^1.6` constraint and locked Tooling minimum `1.6.0`; dev-dev channel, lock freshness and reference integrity assertions are unchanged.
 
-## Maintenance Composer / Composer maintenance (2026-12-18)
+## Maintenance Composer / Composer maintenance (2026-12-20)
 
-FR : le catalogue Satis public `https://packages.symsvel.com` est déclaré explicitement dans `.github/dependabot.yml` pour les seuls jobs Composer. Le proxy Dependabot a bloqué cet hôte (`egress not allowlisted`, HTTP 403) malgré son accès public. Le registre ne requiert ni secret ni authentification ; Packagist, les contraintes Composer, la sélection des mises à jour et les règles de maintenance existantes restent inchangés. La configuration doit être présente sur la branche par défaut `main` pour être active ; les mises à jour restent ciblées sur `dev`. Vérifier le prochain job Composer Dependabot avant de conclure à la résolution de l'incident.
+FR : le proxy Dependabot bloque le catalogue Satis public (HTTP 403, egress not allowlisted). La déclaration d’un registre `composer-repository` sans identifiants a été rejetée par le validateur GitHub. Le rétroportage de sécurité conserve la configuration valide de `main` ; aucun identifiant fictif ni secret n’est ajouté. La résolution du proxy est un chantier distinct ; les audits bloquants Composer restent actifs, et le prochain job de maintenance doit être contrôlé.
 
-EN: the public Satis catalogue `https://packages.symsvel.com` is explicitly declared in `.github/dependabot.yml` for Composer jobs only. The Dependabot proxy blocked this host (`egress not allowlisted`, HTTP 403) despite its public availability. The registry requires no secret or authentication; Packagist, Composer constraints, update selection and existing maintenance rules remain unchanged. The configuration must be present on the default `main` branch to be active; version updates still target `dev`. Verify the next Dependabot Composer job before declaring the incident resolved.
+EN: the Dependabot proxy blocks the public Satis catalogue (HTTP 403, egress not allowlisted). GitHub’s validator rejected a `composer-repository` declaration without credentials. The security backport retains the valid `main` configuration; no dummy credential or secret is added. Proxy resolution is tracked separately; blocking Composer audits remain active and the next maintenance job must be checked.
 
 ## Security maintenance / Maintenance de sécurité (2026-12-18)
 
