@@ -58,7 +58,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-contents
-          ref: ba19a3389d7aebceef5c92826493281b68ede3d8
+          ref: 7407a6f3747ada578e6d80c7cda59a9fe6ccf03f
           path: .editorial-sources/module-contents
           persist-credentials: false
       - uses: actions/checkout@v4

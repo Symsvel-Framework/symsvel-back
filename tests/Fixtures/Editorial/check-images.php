@@ -5,6 +5,8 @@ declare(strict_types=1);
 // Included only by the isolated all-active HTTP fixture after its ordinary
 // editorial regression checks; no module data is seeded for image operations.
 ensure(function_exists('imagepng') && function_exists('posix_setrlimit') && function_exists('pcntl_alarm'),'Native image worker prerequisites missing.');
+$imageContext=http('/apibo/contents/context',200,token:$bo)['data'];
+ensure($imageContext['canEdit']===true && $imageContext['managedImages']===true,'Active editor did not advertise managed images.');
 $storage=dirname($backend).'/storage';
 $file=$backend.'/var/native-editorial-source.png';
 $raster=imagecreatetruecolor(3840,960);

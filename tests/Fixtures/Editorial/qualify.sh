@@ -37,7 +37,7 @@ for entry in \
     module-settings:982c4d41e69631435c72f54674bbed278652b6ec \
     module-languages:eaf8c321e90bf022aa2a0a98af434388b793e039 \
     module-documents:22f8de0630d9f6886ca53826826a7d28ce6a6207 \
-    module-contents:ba19a3389d7aebceef5c92826493281b68ede3d8; do
+    module-contents:7407a6f3747ada578e6d80c7cda59a9fe6ccf03f; do
     test "$(git -C "$sources/${entry%%:*}" rev-parse HEAD)" = "${entry#*:}"
 done
 # Freeze only the three manifests whose feature pins would change on dev
