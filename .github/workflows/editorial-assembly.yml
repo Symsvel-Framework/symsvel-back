@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [bo-only, all]
+        variant: [bo-only, all, all-active]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,7 +76,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: ctype, iconv, intl, pdo_sqlite, sodium, curl, fileinfo, dom, mbstring
+          extensions: ctype, iconv, intl, pdo_sqlite, sodium, curl, fileinfo, dom, mbstring, gd, exif, pcntl, posix
           coverage: none
           tools: composer:v2
       - name: Assemble qualified module candidates and run native HTTP qualification

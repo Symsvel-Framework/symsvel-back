@@ -5,6 +5,8 @@ root="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 [[ $# == 2 ]]
 sources="$(cd "$1" && pwd -P)"
 variant="$2"
+active=0
+if [[ "$variant" == all-active ]]; then active=1; variant=all; fi
 [[ "$variant" == bo-only || "$variant" == all ]]
 workspace="$(mktemp -d)"
 target="$workspace/backend"
@@ -83,6 +85,13 @@ if [[ "$variant" == all ]]; then scopes+=(app front); fi
 for scope in "${scopes[@]}"; do mkdir "$workspace/$scope"; done
 php -r 'require "vendor/autoload.php"; $backend=getcwd(); $modules=(new \SymSvel\Tooling\Module\ComposerModuleSynchronizer())->prepare($backend); $catalog=new \SymSvel\Tooling\I18n\TranslationSourceCatalog(); $inventory=$catalog->collect($backend,$modules); $count=$catalog->assertNativeBilingual($inventory); $catalog->publish($backend,$inventory); echo "Qualified native translation keys: ".$count.PHP_EOL;'
 for scope in "${scopes[@]}"; do rmdir "$workspace/$scope"; done
+# Activate the exact three proposed writer bindings only in the disposable
+# candidate copy, after source reference and manifest normalization checks.
+if [[ "$active" == 1 ]]; then
+    php "$root/tests/Fixtures/Editorial/activate-image-writers.php" "$target" "$sources/module-contents"
+    test "$(git -C "$sources/module-contents" diff --name-only | sort)" = "$(printf '%s\n' back/src/ContentsBundle.php composer.json)"
+    php -l "$sources/module-contents/back/src/ContentsBundle.php"
+fi
 # Exercise the real two-phase local HTTP wizard. The worker must remain
 # unresolved throughout setup, migration, settings and translation bootstrap.
 unset APP_ENV APP_DEBUG APP_SECRET DATABASE_URL
@@ -106,6 +115,15 @@ php bin/console lint:container --env=prod --no-interaction
 php bin/console cache:clear --env=prod --no-interaction
 php bin/console symsvel:documents:projections:verify --locale=en --no-interaction | grep -F "Projection metadata consistency verified. No physical operation performed."
 php bin/console symsvel:documents:projections:verify --locale=fr --no-interaction | grep -F "Cohérence des métadonnées des projections vérifiée. Aucune opération physique effectuée."
+if [[ "$active" == 1 ]]; then
+    # CI-only budgets matching the module's actual synthetic worker test.
+    # Setup and first verification above ran with the worker unavailable.
+    export SYMSVEL_QA_ENABLE_IMAGES=1
+    export SYMSVEL_IMAGE_MAX_PIXELS=4000000 SYMSVEL_IMAGE_MAX_WORKING_BYTES=134217728
+    export SYMSVEL_IMAGE_MAX_OUTPUT_BYTES=1048576 SYMSVEL_IMAGE_ADDRESS_SPACE_BYTES=805306368
+    export SYMSVEL_IMAGE_CPU_SECONDS=15 SYMSVEL_IMAGE_WALL_SECONDS=25
+    export SYMSVEL_IMAGE_FILE_BYTES=16777216 SYMSVEL_IMAGE_TIMEOUT_SECONDS=30
+fi
 php -S 127.0.0.1:18766 -t public public/index.php > "$workspace/http.log" 2>&1 &
 server_pid=$!
 for attempt in $(seq 1 30); do

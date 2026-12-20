@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+
+// Included only by the isolated all-active HTTP fixture after its ordinary
+// editorial regression checks; no module data is seeded for image operations.
+ensure(function_exists('imagepng') && function_exists('posix_setrlimit') && function_exists('pcntl_alarm'),'Native image worker prerequisites missing.');
+$storage=dirname($backend).'/storage';
+$file=$backend.'/var/native-editorial-source.png';
+$raster=imagecreatetruecolor(3840,960);
+ensure(imagepng($raster,$file),'Synthetic fixture image unavailable.');
+unset($raster);
+$originalDigest=hash_file('sha256',$file);
+http('/apibo/languages/fr',200,'PATCH',['active'=>false,'pre_open'=>true],$bo);
+$imageId=http('/apibo/contents',201,'POST',['kind'=>'page'],$bo)['data']['id'];
+$imageBase='/apibo/contents/'.$imageId;
+foreach (['en','fr'] as $locale) {
+    http($imageBase.'/locales',201,'POST',['locale'=>$locale,'slug'=>'native-image-'.$locale],$bo);
+}
+$uploadRoute=$imageBase.'/fr/images/gallery';
+http($uploadRoute,401,'POST',file:$file);
+http($uploadRoute,401,'POST',token:$app,file:$file);
+$warning=http($uploadRoute,202,'POST',token:$bo,file:$file)['data'];
+ensure($warning['status']==='confirmation_required' && $warning['insufficient']===['modal'],'Small modal confirmation contract mismatch.');
+$upload=$warning['uploadId'];
+$confirm=$imageBase.'/fr/images/'.$upload.'/gallery/'.$warning['confirmationId'].'/confirm';
+ensure(!in_array($upload,array_column(http($imageBase.'/fr/documents',200,token:$bo)['data'],'id'),true),'Pending image visible before confirmation.');
+http($confirm,400,'POST',['confirmed'=>'true'],$bo);
+$ready=http($confirm,200,'POST',['confirmed'=>true],$bo)['data'];
+ensure($ready['document']['id']===$upload,'Confirmed upload identity changed.');
+http($confirm,409,'POST',['confirmed'=>true],$bo);
+$original=$db->fetchOne('SELECT d.storage_key FROM symsvel_content_uploads u JOIN symsvel_documents d ON d.id=u.document_id WHERE u.id=?',[$upload]);
+ensure(is_string($original) && hash_file('sha256',$storage.'/private/'.$original)===$originalDigest,'Private source mutated.');
+$draft=['generation'=>0,'title'=>'Native gallery','body'=>'<p>Test image</p>','seo_title'=>'','seo_description'=>'','attachments'=>[$upload],'cover_id'=>null];
+http($imageBase.'/exposure/front',200,'PUT',['generation'=>0,'visibility'=>'public'],$bo);
+http($imageBase.'/exposure/app',200,'PUT',['generation'=>0,'visibility'=>'public'],$bo);
+http($imageBase.'/fr/publish-draft',200,'PUT',$draft,$bo);
+$pageFor=static fn(string $scope,string $locale):string=>'/apiopen/contents/'.$scope.'/'.$locale.'/id/'.$imageId;
+http($pageFor('front','fr'),404);
+ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Unexposed language created public files.');
+http($imageBase.'/en/publish-draft',200,'PUT',$draft,$bo);
+$variantsFor=static fn(string $scope,string $locale):array=>http($pageFor($scope,$locale),200)['data']['attachments'][0]['variants'];
+$variants=$variantsFor('front','en');
+$filesFor=static function(array $variants)use($storage):array {
+    ensure(count($variants)===4 && array_diff(['thumbnail','list','cover','modal'],array_keys($variants))===[],'Managed image variants incomplete.');
+    $paths=[];
+    foreach ($variants as $url) {
+        ensure(is_string($url) && preg_match('~\Ahttp://127\.0\.0\.1:18766/media/(image-projections/[a-f0-9]{32}\.[a-z]+)\z~D',$url,$m)===1,'Public image URL not a native projection.');
+        $path=$storage.'/public/'.$m[1];
+        ensure(is_file($path) && getimagesize($path)!==false,'Missing or invalid projected raster.');
+        $paths[]=$path;
+    }
+    ensure(count(array_unique($paths))===4,'Projection IDs unexpectedly reused between slots.');
+    return $paths;
+};
+$paths=$filesFor($variants);
+ensure($variantsFor('app','en')===$variants,'App and Front did not share projections.');
+http($pageFor('front','en').'/revisions/1/documents/'.$upload,404);
+http('/apibo/languages/fr',200,'PATCH',['active'=>true,'pre_open'=>false],$bo);
+http('/apibo/settings/languages.multilingual',200,'PUT',['value'=>true],$bo);
+ensure($variantsFor('front','fr')===$variants && $variantsFor('app','fr')===$variants,'Native language writers failed shared projection reconciliation.');
+ensure((int)$db->fetchOne('SELECT COUNT(*) FROM symsvel_content_public_destinations')===16,'Unexpected shared destination count.');
+http($imageBase.'/en/unpublish',200,'POST',['generation'=>2,'published_revision'=>1],$bo);
+ensure($variantsFor('front','fr')===$variants,'Withdrawal disrupted the remaining locale.');
+http('/apibo/settings/languages.multilingual',200,'PUT',['value'=>false],$bo);
+http($pageFor('front','fr'),404);
+ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Last destination removal left public bytes.');
+foreach ($paths as $path) ensure(!file_exists($path),'Old public URL retained bytes.');
+http('/apibo/settings/languages.multilingual',200,'PUT',['value'=>true],$bo);
+$new=$variantsFor('front','fr');
+$filesFor($new);
+ensure(array_intersect($variants,$new)===[],'Withdrawn immutable URL was reused.');
+http('/apibo/languages/fr',200,'PATCH',['active'=>false,'pre_open'=>true],$bo);
+http($pageFor('front','fr'),404);
+ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Language deactivation did not withdraw last public files.');
+ensure((int)$db->fetchOne('SELECT COUNT(*) FROM symsvel_content_public_projections')===0,'Projection ledger has unfinished or retained attempts.');
+ensure(hash_file('sha256',$storage.'/private/'.$original)===$originalDigest,'Last withdrawal modified original bytes.');
+echo "Real native HTTP image import, confirmation, publication, shared scopes/locales and withdrawal passed.\n";

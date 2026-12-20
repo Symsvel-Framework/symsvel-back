@@ -29,13 +29,13 @@ function http(string $path,int $status,string $method='GET',?array $payload=null
     if ($payload !== null) $headers[]='Content-Type: application/json';
     $received=[];
     $curl=curl_init('http://127.0.0.1:18766'.$path);
-    curl_setopt_array($curl,[CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>$headers,CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>15,
+    curl_setopt_array($curl,[CURLOPT_CUSTOMREQUEST=>$method,CURLOPT_HTTPHEADER=>$headers,CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>getenv('SYMSVEL_QA_ENABLE_IMAGES')==='1'?90:15,
         CURLOPT_HEADERFUNCTION=>static function($curl,string $line)use(&$received):int{
             if (str_contains($line,':')) {[$key,$value]=explode(':',$line,2);$received[strtolower(trim($key))]=trim($value);}
             return strlen($line);
         }]);
     if ($payload!==null) curl_setopt($curl,CURLOPT_POSTFIELDS,json_encode($payload,JSON_THROW_ON_ERROR));
-    if ($file!==null) curl_setopt($curl,CURLOPT_POSTFIELDS,['file'=>new CURLFile($file,'text/plain','notice.txt')]);
+    if ($file!==null) curl_setopt($curl,CURLOPT_POSTFIELDS,['file'=>new CURLFile($file,str_ends_with($file,'.png')?'image/png':'text/plain',str_ends_with($file,'.png')?'source.png':'notice.txt')]);
     $body=curl_exec($curl);
     $actual=(int)curl_getinfo($curl,CURLINFO_RESPONSE_CODE);
     ensure(is_string($body),$path.' transport failed');
@@ -314,6 +314,10 @@ try {
     http($ordinary.'/en/revisions/3',200,token:$bo);
     ensure(http($ordinary.'/en/official-versions',200,token:$bo)['data']===[],'Ordinary content created official history.');
     echo "Real editorial publication, private file download/revocation, GDPR declaration, official/ordinary retention and native menu authorization passed.\n";
+    if (getenv('SYMSVEL_QA_ENABLE_IMAGES')==='1') {
+        ensure($variant==='all' && $app!==null,'Complete active fixture required.');
+        require __DIR__.'/check-images.php';
+    }
 } finally {
     $db->close();
 }
