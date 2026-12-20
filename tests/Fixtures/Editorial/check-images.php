@@ -41,31 +41,16 @@ ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Unexposed langua
 http($imageBase.'/en/publish-draft',200,'PUT',$draft,$bo);
 $variantsFor=static fn(string $scope,string $locale):array=>http($pageFor($scope,$locale),200)['data']['attachments'][0]['variants'];
 $variants=$variantsFor('front','en');
-// Preserve the emitted URL and Host, connecting to the isolated static listener.
-$staticGet=static function(string $url, ?string $expectedPath=null):void {
-    $request=curl_init($url);
-    curl_setopt_array($request,[
-        CURLOPT_CONNECT_TO=>['127.0.0.1:18766:127.0.0.1:18767'],
-        CURLOPT_PROXY=>'', CURLOPT_RETURNTRANSFER=>true, CURLOPT_TIMEOUT=>5,
-    ]);
-    $body=curl_exec($request);
-    ensure(is_string($body),'Static HTTP transport failed.');
-    ensure(curl_getinfo($request,CURLINFO_RESPONSE_CODE)===($expectedPath===null ? 404 : 200),'Unexpected static HTTP status.');
-    if ($expectedPath!==null) {
-        ensure(curl_getinfo($request,CURLINFO_CONTENT_TYPE)===getimagesize($expectedPath)['mime'],'Incorrect static image type.');
-        ensure(hash('sha256',$body)===hash_file('sha256',$expectedPath),'Static bytes differ from projection.');
-    }
-};
-$staticGet('http://127.0.0.1:18766/media/'.$original);
-$staticGet('http://127.0.0.1:18766/private/'.$original);
-$filesFor=static function(array $variants)use($storage,$staticGet):array {
+qaStaticGet('http://127.0.0.1:18766/media/'.$original);
+qaStaticGet('http://127.0.0.1:18766/private/'.$original);
+$filesFor=static function(array $variants)use($storage):array {
     ensure(count($variants)===4 && array_diff(['thumbnail','list','cover','modal'],array_keys($variants))===[],'Managed image variants incomplete.');
     $paths=[];
     foreach ($variants as $url) {
         ensure(is_string($url) && preg_match('~\Ahttp://127\.0\.0\.1:18766/media/(image-projections/[a-f0-9]{32}\.[a-z]+)\z~D',$url,$m)===1,'Public image URL not a native projection.');
         $path=$storage.'/public/'.$m[1];
         ensure(is_file($path) && getimagesize($path)!==false,'Missing or invalid projected raster.');
-        $staticGet($url,$path);
+        qaStaticGet($url,$path);
         $paths[]=$path;
     }
     ensure(count(array_unique($paths))===4,'Projection IDs unexpectedly reused between slots.');
@@ -86,15 +71,15 @@ http($pageFor('front','fr'),404);
 ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Last destination removal left public bytes.');
 foreach ($paths as $path) ensure(!file_exists($path),'Old public URL retained bytes.');
 http('/apibo/settings/languages.multilingual',200,'PUT',['value'=>true],$bo);
-foreach ($variants as $url) $staticGet($url);
+foreach ($variants as $url) qaStaticGet($url);
 $new=$variantsFor('front','fr');
 $filesFor($new);
-foreach ($variants as $url) $staticGet($url);
+foreach ($variants as $url) qaStaticGet($url);
 ensure(array_intersect($variants,$new)===[],'Withdrawn immutable URL was reused.');
 http('/apibo/languages/fr',200,'PATCH',['active'=>false,'pre_open'=>true],$bo);
 http($pageFor('front','fr'),404);
 ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Language deactivation did not withdraw last public files.');
-foreach ($new as $url) $staticGet($url);
+foreach ($new as $url) qaStaticGet($url);
 ensure((int)$db->fetchOne('SELECT COUNT(*) FROM symsvel_content_public_projections')===0,'Projection ledger has unfinished or retained attempts.');
 ensure(hash_file('sha256',$storage.'/private/'.$original)===$originalDigest,'Last withdrawal modified original bytes.');
 echo "Real native HTTP image import, confirmation, publication, shared scopes/locales and withdrawal passed.\n";
@@ -102,7 +87,8 @@ echo "Real native HTTP image import, confirmation, publication, shared scopes/lo
 // Simulate interruption after the visibility SQL commit: independent removal
 // of the first exact public file is detected by the normal withdrawal owner.
 http('/apibo/languages/fr',200,'PATCH',['active'=>true,'pre_open'=>false],$bo);
-$filesFor($variantsFor('front','fr'));
+$interrupted=$variantsFor('front','fr');
+$filesFor($interrupted);
 http($imageBase.'/exposure/app',200,'PUT',['generation'=>1,'visibility'=>'hidden'],$bo);
 $first=$db->fetchAssociative('SELECT p.id,d.storage_key FROM symsvel_content_public_projections p JOIN symsvel_documents d ON d.id=p.ready_id ORDER BY p.id LIMIT 1');
 ensure(is_array($first) && is_file($storage.'/public/'.$first['storage_key']),'No exact projected file for interrupted withdrawal.');
@@ -115,8 +101,9 @@ ensure($exposure['visibility']==='hidden' && $exposure['generation']===2,'Commit
 http($pageFor('front','fr'),404);
 ensure($db->fetchOne('SELECT state FROM symsvel_content_public_projections WHERE id=?',[$first['id']])==='withdrawing','Interrupted withdrawal intent not retained.');
 ensure(count(glob($storage.'/public/image-projections/*')?:[])===3,'Remaining withdrawals lost their physical evidence.');
+qaInterruptedMedia($interrupted,$first['storage_key'],$storage);
 file_put_contents(dirname($backend).'/.symsvel/qa-image-recovery.json',json_encode([
     'id'=>$first['id'],'key'=>$first['storage_key'],'content'=>$imageId,
-    'original'=>$original,'original_digest'=>$originalDigest,
+    'urls'=>$interrupted,'original'=>$original,'original_digest'=>$originalDigest,
 ],JSON_THROW_ON_ERROR));
 echo "Real HTTP interruption leaves committed metadata and explicit recovery evidence.\n";

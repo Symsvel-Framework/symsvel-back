@@ -17,6 +17,35 @@ if ($backend === false || !is_file(dirname($backend).'/.editorial-fixture')
 }
 require $backend.'/vendor/autoload.php';
 $db = DriverManager::getConnection(['driver'=>'pdo_sqlite','path'=>$backend.'/var/qualification.sqlite']);
+// Preserve the emitted URL and Host, connecting to the isolated static listener.
+function qaStaticGet(string $url, ?string $expectedPath=null):void {
+    $request=curl_init($url);
+    curl_setopt_array($request,[
+        CURLOPT_CONNECT_TO=>['127.0.0.1:18766:127.0.0.1:18767'],
+        CURLOPT_PROXY=>'', CURLOPT_RETURNTRANSFER=>true, CURLOPT_TIMEOUT=>5,
+    ]);
+    $body=curl_exec($request);
+    ensure(is_string($body),'Static HTTP transport failed.');
+    ensure(curl_getinfo($request,CURLINFO_RESPONSE_CODE)===($expectedPath===null ? 404 : 200),'Unexpected static HTTP status.');
+    if ($expectedPath!==null) {
+        ensure(curl_getinfo($request,CURLINFO_CONTENT_TYPE)===getimagesize($expectedPath)['mime'],'Incorrect static image type.');
+        ensure(hash('sha256',$body)===hash_file('sha256',$expectedPath),'Static bytes differ from projection.');
+    }
+}
+
+function qaInterruptedMedia(array $urls,string $missing,string $storage,bool $complete=false):void
+{
+    ensure(count(array_unique($urls))===4 && count($urls)===4,'Incomplete withdrawal URL evidence.');
+    $matched=false;
+    foreach ($urls as $url) {
+        ensure(preg_match('~\Ahttp://127\.0\.0\.1:18766/media/(image-projections/[a-f0-9]{32}\.[a-z]+)\z~D',$url,$parts)===1,'Invalid fixture projection URL.');
+        $key=$parts[1];
+        $matched=$matched || $key===$missing;
+        qaStaticGet($url,($complete || $key===$missing) ? null : $storage.'/public/'.$key);
+    }
+    ensure($matched,'Missing projection was not in the published URL set.');
+}
+
 function ensure(bool $condition,string $message):void
 {
     if (!$condition) throw new RuntimeException($message);
@@ -64,12 +93,18 @@ try {
         $storage=dirname($backend).'/storage';
         ensure($db->fetchOne('SELECT state FROM symsvel_content_public_projections WHERE id=?',[$e['id']])===false,'Explicit recovery did not acknowledge the interrupted intent.');
         ensure(count(glob($storage.'/public/image-projections/*')?:[])===3,'Recovery command unexpectedly removed other files.');
+        qaInterruptedMedia($e['urls'],$e['key'],$storage);
+        http('/apiopen/contents/front/fr/id/'.$e['content'],404);
         $current=http($path,200,token:$bo)['data']['exposure']['front'];
         ensure($current['visibility']==='hidden' && $current['generation']===2,'Committed visibility changed during maintenance.');
         http($path.'/exposure/front',409,'PUT',['generation'=>1,'visibility'=>'hidden'],$bo);
         ensure(count(glob($storage.'/public/image-projections/*')?:[])===3,'Stale CAS touched storage.');
+        qaInterruptedMedia($e['urls'],$e['key'],$storage);
+        http('/apiopen/contents/front/fr/id/'.$e['content'],404);
         http($path.'/exposure/front',200,'PUT',['generation'=>$current['generation'],'visibility'=>'hidden'],$bo);
         ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Explicit fresh-CAS withdrawal left public bytes.');
+        qaInterruptedMedia($e['urls'],$e['key'],$storage,true);
+        http('/apiopen/contents/front/fr/id/'.$e['content'],404);
         ensure((int)$db->fetchOne('SELECT COUNT(*) FROM symsvel_content_public_projections')===0,'Withdrawal recovery left unresolved obligations.');
         ensure(hash_file('sha256',$storage.'/private/'.$e['original'])===$e['original_digest'],'Recovery modified original.');
         echo "Real Tooling recovery followed by explicit current CAS completed all withdrawals.\n";
