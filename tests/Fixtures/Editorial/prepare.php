@@ -16,7 +16,16 @@ if ($operation !== 'repositories') {
 }
 $file = $target.'/composer.json';
 $manifest = json_decode(file_get_contents($file),true,512,JSON_THROW_ON_ERROR);
-foreach (['module-auth','module-contents','module-menus','module-gdpr'] as $slug) {
+// Use the very branches requested by the candidate dependency graph. Composer
+// path versions are explicit because GitHub checkouts of pinned SHAs are detached.
+// All native sources remain unmodified; assert exact checkout commits in qualify.sh.
+$candidateVersions = [
+    'module-settings' => 'dev-feat/module-managed-settings',
+    'module-languages' => 'dev-feat/visibility-write-coordination',
+    'module-documents' => 'dev-feat/image-variants',
+    'module-contents' => 'dev-feat/image-variants',
+];
+foreach (['module-auth','module-contents','module-menus','module-gdpr','module-settings','module-languages','module-documents'] as $slug) {
     $source = realpath($sources.'/'.$slug);
     $package = 'symsvel-framework/'.$slug;
     if ($source === false || !is_file($source.'/composer.json')
@@ -24,7 +33,16 @@ foreach (['module-auth','module-contents','module-menus','module-gdpr'] as $slug
         || ($manifest['require'][$package] ?? null) !== 'dev-dev') {
         throw new RuntimeException('Unexpected editorial candidate '.$slug);
     }
+    $version = $candidateVersions[$slug] ?? 'dev-dev';
+    if (isset($candidateVersions[$slug])) {
+        $manifest['require'][$package] = $version.' as 1.0.x-dev';
+    }
+    // Settings was already bound by the shared maintenance preparation.
+    // Replace that binding rather than leaving two competing canonical repos.
+    $manifest['repositories'] = array_values(array_filter($manifest['repositories'],
+        static fn (array $repo): bool => !(($repo['type'] ?? '') === 'path'
+            && realpath($repo['url'] ?? '') === $source)));
     array_unshift($manifest['repositories'], ['type'=>'path','url'=>$source,
-        'options'=>['symlink'=>true,'reference'=>'auto','versions'=>[$package=>'dev-dev']]]);
+        'options'=>['symlink'=>true,'reference'=>'auto','versions'=>[$package=>$version]]]);
 }
 file_put_contents($file,json_encode($manifest,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR)."\n");

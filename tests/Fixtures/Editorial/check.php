@@ -69,6 +69,23 @@ try {
         ensure(!$db->createSchemaManager()->tablesExist(['symsvel_users']),'BO-only installed Users.');
     }
     http('/apibo/auth/me',200,token:$bo);
+    // The native Documents policy is module-managed, not a generic editable
+    // setting. Access and CAS must work in the real Back kernel even while
+    // the native image worker is deliberately unavailable.
+    http('/apibo/documents/image-policy',401);
+    if ($app !== null) http('/apibo/documents/image-policy',401,token:$app);
+    $policy = http('/apibo/documents/image-policy',200,token:$bo)['data'];
+    ensure(is_array($policy['policy'] ?? null) && preg_match('/\A[a-f0-9]{64}\z/D',$policy['revision'] ?? '')===1,'Image policy missing after native Setup.');
+    ensure(!in_array('documents.image_policy',array_column(http('/apibo/settings',200,token:$bo)['data'],'key'),true),'Module-managed image policy leaked into generic settings.');
+    http('/apibo/settings/documents.image_policy',404,'PUT',['value'=>'{}'],$bo);
+    $changed = $policy['policy'];
+    $changed['coverMaxWidth'] -= 1;
+    $saved = http('/apibo/documents/image-policy',200,'PUT',['policy'=>$changed,'revision'=>$policy['revision']],$bo)['data'];
+    ensure($saved['policy']===$changed && $saved['revision']!==$policy['revision'],'Native policy replacement mismatch.');
+    http('/apibo/documents/image-policy',409,'PUT',['policy'=>$policy['policy'],'revision'=>$policy['revision']],$bo);
+    $restored = http('/apibo/documents/image-policy',200,'PUT',['policy'=>$policy['policy'],'revision'=>$saved['revision']],$bo)['data'];
+    ensure($restored['policy']===$policy['policy'],'Native policy restoration failed.');
+
     http('/apibo/contents',401);
     http('/apibo/menus/runtime/en/shell.sidebar',401);
     $navigation=http('/apibo/menus/native',200,token:$bo)['data'];

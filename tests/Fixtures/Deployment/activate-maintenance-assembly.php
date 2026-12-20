@@ -19,8 +19,24 @@ if (is_file($root.'/vendor/symsvel-framework/module-documents/composer.json')) {
     if (!in_array(\SymSvel\Module\Documents\DocumentsBundle::class, $native, true)) {
         throw new RuntimeException('Missing native Documents bundle.');
     }
-    if (file_exists($root.'/config/routes/documents.yaml')) {
-        throw new RuntimeException('Documents must not publish a generic route import.');
+    // Historical Documents has no route recipe. The image-policy candidate
+    // declares one native BO controller, not a generic download/upload API.
+    $package = $root.'/vendor/symsvel-framework/module-documents';
+    $recipe = json_decode((string) file_get_contents($package.'/recipe/recipe.json'), true, 32, JSON_THROW_ON_ERROR);
+    $lines = $recipe['manifests']['symsvel-framework/module-documents']['files']['config/routes/documents.yaml']['contents'] ?? null;
+    $route = $root.'/config/routes/documents.yaml';
+    if ($lines === null) {
+        if (file_exists($route)) throw new RuntimeException('Unexpected Documents route import.');
+    } else {
+        $ledger = json_decode((string) file_get_contents($root.'/.symsvel/composer-routes.json'), true, 32, JSON_THROW_ON_ERROR);
+        $expected = ['documents:', '    resource:',
+            "        path: '../../vendor/symsvel-framework/module-documents/back/src/Controller/'",
+            '        namespace: SymSvel\Module\Documents\Controller', '    type: attribute', ''];
+        $controllers = glob($package.'/back/src/Controller/*.php');
+        if ($lines !== $expected || $controllers !== [$package.'/back/src/Controller/BoImagePolicyController.php']
+            || !is_file($route) || ($ledger['files']['config/routes/documents.yaml'] ?? null) !== hash_file('sha256',$route)) {
+            throw new RuntimeException('Unqualified Documents native route ownership.');
+        }
     }
 }
 file_put_contents($root.'/config/bundles.php', "<?php\n\nreturn ".var_export($bundles, true).";\n");

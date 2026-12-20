@@ -26,14 +26,24 @@ cp "$target/composer.json" "$definition/composer.json"
 cp "$target/config/symsvel-native-modules.json" "$definition/config/symsvel-native-modules.json"
 cp "$root/tests/Fixtures/Composer/prepare-native-dev-resolution.php" "$definition/tests/Fixtures/Composer/"
 solver="$definition/tests/Fixtures/Composer/prepare-native-dev-resolution.php"
+# Refuse any checkout drift before the solver. Path lock references alone
+# prove the installed checkout, not that it is the requested candidate.
+for entry in \
+    tooling:955107e35c6dbc5623c7c10786c1d03b4e07c6fa \
+    module-settings:982c4d41e69631435c72f54674bbed278652b6ec \
+    module-languages:eaf8c321e90bf022aa2a0a98af434388b793e039 \
+    module-documents:22f8de0630d9f6886ca53826826a7d28ce6a6207 \
+    module-contents:ba19a3389d7aebceef5c92826493281b68ede3d8; do
+    test "$(git -C "$sources/${entry%%:*}" rev-parse HEAD)" = "${entry#*:}"
+done
 php "$solver" "$target" --prepare "$variant"
 php "$root/tests/Fixtures/Deployment/prepare-maintenance-assembly.php" "$target" "$sources/core" "$sources/tooling" "$sources/module-settings"
 php "$root/tests/Fixtures/Editorial/prepare.php" "$target" "$sources" repositories
 composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
-php "$solver" "$target" --verify "$variant"
+php "$solver" "$target" --verify "$variant" --editorial-image-candidates
 composer --working-dir="$target" audit --locked
 composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
-for slug in core tooling module-settings module-auth module-contents module-menus module-gdpr; do
+for slug in core tooling module-settings module-languages module-documents module-auth module-contents module-menus module-gdpr; do
     test -L "$target/vendor/symsvel-framework/$slug"
     test "$(realpath "$target/vendor/symsvel-framework/$slug")" = "$(realpath "$sources/$slug")"
     expected="$(git -C "$sources/$slug" rev-parse HEAD)"
@@ -42,7 +52,7 @@ done
 cd "$target"
 php scripts/symsvel-module-precache.php
 php "$root/tests/Fixtures/Deployment/activate-maintenance-assembly.php" "$target"
-for slug in contents menus gdpr; do
+for slug in contents menus gdpr documents; do
     test -f "config/routes/$slug.yaml"
     php -r '$file="config/routes/".$argv[1].".yaml"; $ledger=json_decode(file_get_contents(".symsvel/composer-routes.json"),true,32,JSON_THROW_ON_ERROR); if (($ledger["files"][$file]??null)!==hash_file("sha256",$file)) throw new RuntimeException("Route ownership mismatch ".$file);' "$slug"
 done
@@ -64,6 +74,9 @@ if [[ "$variant" == bo-only ]]; then
 fi
 php -r 'require "vendor/autoload.php"; $result=\App\Setup\DocumentStorageSetup::prepare(getcwd(),"",false); \App\Setup\DocumentStorageSetup::assertParameters($result); foreach($result as $key=>$value) echo $key."=".\App\Setup\DocumentStorageSetup::encode($key,$value).PHP_EOL;' >> .env.local
 export APP_ENV=prod APP_DEBUG=0 APP_SECRET=symsvel-editorial-qualification-only
+# Deliberately unavailable worker configuration. Passive reads, Setup and
+# maintenance verification must not instantiate a native image worker.
+export SYMSVEL_IMAGE_MAX_PIXELS=invalid
 export DATABASE_URL="sqlite:///$target/var/qualification.sqlite"
 printf '{"schema":1,"status":"running"}\n' > ../.symsvel/setup.json
 php bin/console lint:container --env=prod --no-interaction
@@ -76,6 +89,8 @@ printf '%s' '{"email":"dev@qualification.test","password":"Qualification-Only-20
 php bin/console symsvel:admins:bootstrap:verify --no-interaction
 printf '{"schema":1,"status":"completed"}\n' > ../.symsvel/setup.json
 php bin/console cache:clear --env=prod --no-interaction
+php bin/console symsvel:documents:projections:verify --locale=en --no-interaction | grep -F "Projection metadata consistency verified. No physical operation performed."
+php bin/console symsvel:documents:projections:verify --locale=fr --no-interaction | grep -F "Cohérence des métadonnées des projections vérifiée. Aucune opération physique effectuée."
 php -S 127.0.0.1:18766 -t public public/index.php > "$workspace/http.log" 2>&1 &
 server_pid=$!
 for attempt in $(seq 1 30); do
@@ -86,4 +101,5 @@ if ! php "$root/tests/Fixtures/Editorial/check.php" "$target" "$variant"; then
     tail -n 120 "$workspace/http.log" >&2
     exit 1
 fi
+php bin/console symsvel:documents:projections:verify --locale=en --no-interaction
 echo "Qualified real native editorial assembly: $variant"
