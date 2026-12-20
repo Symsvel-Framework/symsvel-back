@@ -20,16 +20,36 @@ foreach (['en','fr'] as $locale) {
 $uploadRoute=$imageBase.'/fr/images/gallery';
 http($uploadRoute,401,'POST',file:$file);
 http($uploadRoute,401,'POST',token:$app,file:$file);
+// Cancel a separate pending import before using the same source again.
+$pending=http($uploadRoute,202,'POST',token:$bo,file:$file)['data'];
+$pendingId=$pending['uploadId'];
+$cancel=$imageBase.'/fr/images/'.$pendingId.'/gallery/'.$pending['confirmationId'];
+$sourceQuery='SELECT d.storage_key FROM symsvel_content_uploads u JOIN symsvel_documents d ON d.id=u.document_id WHERE u.id=?';
+$pendingKey=$db->fetchOne($sourceQuery,[$pendingId]);
+ensure(is_string($pendingKey) && hash_file('sha256',$storage.'/private/'.$pendingKey)===$originalDigest,'Missing staged private source.');
+http($cancel,401,'DELETE',token:$app);
+http($cancel,400,'DELETE',['confirmed'=>true],$bo);
+http(str_replace('/fr/images/','/en/images/',$cancel).'/confirm',409,'POST',['confirmed'=>true],$bo);
+http(str_replace('/gallery/','/cover/',$cancel).'/confirm',409,'POST',['confirmed'=>true],$bo);
+ensure(is_file($storage.'/private/'.$pendingKey),'Rejected request consumed the private source.');
+$cancelled=http($cancel,200,'DELETE',token:$bo)['data'];
+ensure($cancelled===['status'=>'cancelled'],'Unexpected cancellation response.');
+clearstatcache(true,$storage.'/private/'.$pendingKey);
+ensure(!file_exists($storage.'/private/'.$pendingKey) && $db->fetchOne($sourceQuery,[$pendingId])===false,'Cancelled import retained private source or binding.');
+http($cancel.'/confirm',409,'POST',['confirmed'=>true],$bo);
+ensure((glob($storage.'/public/image-projections/*')?:[])===[],'Cancelled import exposed public bytes.');
+
 $warning=http($uploadRoute,202,'POST',token:$bo,file:$file)['data'];
 ensure($warning['status']==='confirmation_required' && $warning['insufficient']===['modal'],'Small modal confirmation contract mismatch.');
 $upload=$warning['uploadId'];
+ensure($upload!==$pendingId && $warning['confirmationId']!==$pending['confirmationId'],'Reimport reused a cancelled identity.');
 $confirm=$imageBase.'/fr/images/'.$upload.'/gallery/'.$warning['confirmationId'].'/confirm';
 ensure(!in_array($upload,array_column(http($imageBase.'/fr/documents',200,token:$bo)['data'],'id'),true),'Pending image visible before confirmation.');
 http($confirm,400,'POST',['confirmed'=>'true'],$bo);
 $ready=http($confirm,200,'POST',['confirmed'=>true],$bo)['data'];
 ensure($ready['document']['id']===$upload,'Confirmed upload identity changed.');
 http($confirm,409,'POST',['confirmed'=>true],$bo);
-$original=$db->fetchOne('SELECT d.storage_key FROM symsvel_content_uploads u JOIN symsvel_documents d ON d.id=u.document_id WHERE u.id=?',[$upload]);
+$original=$db->fetchOne($sourceQuery,[$upload]);
 ensure(is_string($original) && hash_file('sha256',$storage.'/private/'.$original)===$originalDigest,'Private source mutated.');
 $draft=['generation'=>0,'title'=>'Native gallery','body'=>'<p>Test image</p>','seo_title'=>'','seo_description'=>'','attachments'=>[$upload],'cover_id'=>null];
 http($imageBase.'/exposure/front',200,'PUT',['generation'=>0,'visibility'=>'public'],$bo);
