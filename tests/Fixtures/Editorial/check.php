@@ -120,6 +120,10 @@ try {
     ensure(http('/apibo/contents/definitions/gdpr.privacy_policy/provision',200,'POST',token:$bo)['data']['id']===$id,'Provision not idempotent.');
     $base='/apibo/contents/'.$id;
     http($base.'/locales',201,'POST',['locale'=>'en','slug'=>'qualification-privacy'],$bo);
+    // ADR 0004: retained legal history must be explicitly enabled before publishing.
+    $revisionMode=http($base,200,token:$bo)['data'];
+    ensure($revisionMode['revision']===false,'Unexpected default official versioning.');
+    http($base.'/revision-mode',200,'PUT',['revision'=>true,'revision_generation'=>$revisionMode['revision_generation']],$bo);
     $file=$backend.'/var/qualification-attachment.txt';
     file_put_contents($file,'Editorial attachment fixture.');
     $upload=http($base.'/en/documents',201,'POST',token:$bo,file:$file)['data']['id'];
@@ -284,7 +288,9 @@ try {
     ensure(http($key,200)['data']['revision']===1,'Draft leaked into publication.');
     http($base.'/en/publish',200,'POST',['generation'=>3,'draft_revision'=>3],$bo);
     http($download,404);
-    ensure(count(http($base.'/en/revisions/1',200,token:$bo)['data']['attachments'])===1,'Historical attachment lost.');
+    ensure(count(http($base.'/en/revisions/1',200,token:$bo)['data']['attachments'])===1,'Historical official attachment lost.');
+    $versions=http($base.'/en/official-versions',200,token:$bo)['data'];
+    ensure(array_column($versions,'version_number')===[2,1] && array_column($versions,'revision')===[3,1],'Official numbers must not follow technical revision numbers.');
     $listed=array_column(http('/apibo/contents',200,token:$bo)['data'],null,'id');
     ensure(($listed[$id]['titles']['en']??null)==='Replacement','BO editorial title missing.');
     http($base.'/en/unpublish',200,'POST',['generation'=>4,'published_revision'=>3],$bo);
@@ -295,7 +301,19 @@ try {
     http($base.'/exposure/front',200,'PUT',['generation'=>1,'visibility'=>'hidden'],$bo);
     http($key,404);
     if ($variant==='all') ensure(http('/apiopen/menus/front/en/shell.footer',200)['data']===[],'Hidden page remains visible in menu.');
-    echo "Real editorial publication, private file download/revocation, GDPR declaration and native menu authorization passed.\n";
+    // Ordinary content retains the current draft and publication, not obsolete technical history.
+    $ordinary='/apibo/contents/'.http('/apibo/contents',201,'POST',['kind'=>'page'],$bo)['data']['id'];
+    http($ordinary.'/locales',201,'POST',['locale'=>'en','slug'=>'ordinary-retention'],$bo);
+    $ordinaryDraft=['generation'=>0,'title'=>'Original','body'=>'<p>Text</p>','seo_title'=>'','seo_description'=>''];
+    http($ordinary.'/en/draft',200,'PUT',$ordinaryDraft,$bo);
+    http($ordinary.'/en/publish',200,'POST',['generation'=>1,'draft_revision'=>1],$bo);
+    http($ordinary.'/en/draft',200,'PUT',array_replace($ordinaryDraft,['generation'=>2,'title'=>'Updated']),$bo);
+    http($ordinary.'/en/revisions/1',200,token:$bo);
+    http($ordinary.'/en/publish',200,'POST',['generation'=>3,'draft_revision'=>3],$bo);
+    http($ordinary.'/en/revisions/1',404,token:$bo);
+    http($ordinary.'/en/revisions/3',200,token:$bo);
+    ensure(http($ordinary.'/en/official-versions',200,token:$bo)['data']===[],'Ordinary content created official history.');
+    echo "Real editorial publication, private file download/revocation, GDPR declaration, official/ordinary retention and native menu authorization passed.\n";
 } finally {
     $db->close();
 }
