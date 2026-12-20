@@ -36,11 +36,29 @@ for entry in \
     module-contents:ba19a3389d7aebceef5c92826493281b68ede3d8; do
     test "$(git -C "$sources/${entry%%:*}" rev-parse HEAD)" = "${entry#*:}"
 done
+# Freeze only the three manifests whose feature pins would change on dev
+# integration. All package code and Git references remain those qualified above.
+original_sources="$sources"
+sources="$workspace/candidate-sources"
+mkdir -p "$sources"
+for slug in core tooling module-settings module-auth module-menus module-gdpr; do
+    ln -s "$original_sources/$slug" "$sources/$slug"
+done
+for slug in module-languages module-documents module-contents; do
+    cp -a "$original_sources/$slug" "$sources/$slug"
+    test -z "$(git -C "$sources/$slug" status --porcelain --untracked-files=no)"
+done
+php "$root/tests/Fixtures/Editorial/prepare.php" "$target" "$sources" normalize
+for slug in module-languages module-documents module-contents; do
+    test "$(git -C "$sources/$slug" rev-parse HEAD)" = "$(git -C "$original_sources/$slug" rev-parse HEAD)"
+    test "$(git -C "$sources/$slug" diff --name-only)" = composer.json
+    test -z "$(git -C "$original_sources/$slug" status --porcelain --untracked-files=no)"
+done
 php "$solver" "$target" --prepare "$variant"
 php "$root/tests/Fixtures/Deployment/prepare-maintenance-assembly.php" "$target" "$sources/core" "$sources/tooling" "$sources/module-settings"
 php "$root/tests/Fixtures/Editorial/prepare.php" "$target" "$sources" repositories
 composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
-php "$solver" "$target" --verify "$variant" --editorial-image-candidates
+php "$solver" "$target" --verify "$variant"
 composer --working-dir="$target" audit --locked
 composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
 for slug in core tooling module-settings module-languages module-documents module-auth module-contents module-menus module-gdpr; do

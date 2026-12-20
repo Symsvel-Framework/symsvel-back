@@ -24,23 +24,11 @@ $packages = array_merge(['symsvel-framework/core', 'symsvel-framework/tooling'],
 if (($argv[2] ?? '') === '--verify') {
     $lock = json_decode((string) file_get_contents($target.'/composer.lock'), true, 512, JSON_THROW_ON_ERROR);
     $versions = array_column(array_merge($lock['packages'], $lock['packages-dev']), 'version', 'name');
-    // Only the isolated editorial assembly uses the four qualified feature
-    // versions. The ordinary native-dev solver continues to require dev-dev.
-    $candidateVersions = ($argv[4] ?? '') === '--editorial-image-candidates' ? [
-        'symsvel-framework/module-settings' => 'dev-feat/module-managed-settings',
-        'symsvel-framework/module-languages' => 'dev-feat/visibility-write-coordination',
-        'symsvel-framework/module-documents' => 'dev-feat/image-variants',
-        'symsvel-framework/module-contents' => 'dev-feat/image-variants',
-    ] : [];
-    if (($argv[4] ?? '') !== '' && $candidateVersions === []) {
-        throw new RuntimeException('Unknown native resolution verification mode.');
-    }
     foreach ($packages as $package) {
-        $expected = $candidateVersions[$package] ?? 'dev-dev';
-        if (($versions[$package] ?? null) !== $expected) {
-            throw new RuntimeException($package.' must resolve to '.$expected.'; got '.($versions[$package] ?? 'missing'));
+        if (($versions[$package] ?? null) !== 'dev-dev') {
+            throw new RuntimeException($package.' must resolve to dev-dev; got '.($versions[$package] ?? 'missing'));
         }
-        echo $package.' '.$expected."\n";
+        echo $package." dev-dev\n";
     }
     if ($variant === 'bo-only' && isset($versions['symsvel-framework/module-users'])) {
         throw new RuntimeException('BO-only resolution must not install Users.');
