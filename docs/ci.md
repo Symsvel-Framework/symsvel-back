@@ -172,3 +172,6 @@ EN: before publication, all-active checks HTTP rejection of cancellation with an
 
 FR — La variante all-active vérifie que le contexte HTTP de l’éditeur autorisé annonce managedImages avant le premier import. Les contrôles Svelte du module vérifient séparément le formulaire, la confirmation, l’annulation et les changements de rôle. Les deux suites doivent cibler le même commit Contents.
 EN — The all-active variant checks that the authorized editor HTTP context advertises managedImages before the first import. Module Svelte tests separately exercise the form, confirmation, cancellation and role changes. Both suites must target the same Contents commit.
+
+FR — Les dépendances natives utilisent directement dev-dev dans leurs manifestes. Le test vérifie les SHA avant résolution et dans composer.lock, sans réécrire les contraintes des modules. Les budgets de all-active sont limités au test synthétique Linux.
+EN — Native manifests require dev-dev directly. The test verifies commit IDs before resolution and in composer.lock without rewriting module constraints. The all-active budgets apply only to the synthetic Linux test.

@@ -33,30 +33,20 @@ solver="$definition/tests/Fixtures/Composer/prepare-native-dev-resolution.php"
 # Refuse any checkout drift before the solver. Path lock references alone
 # prove the installed checkout, not that it is the requested candidate.
 for entry in \
-    tooling:955107e35c6dbc5623c7c10786c1d03b4e07c6fa \
-    module-settings:982c4d41e69631435c72f54674bbed278652b6ec \
-    module-languages:eaf8c321e90bf022aa2a0a98af434388b793e039 \
-    module-documents:22f8de0630d9f6886ca53826826a7d28ce6a6207 \
-    module-contents:6d313c38051e00d22aef4f3987211429fd879bfd; do
+    tooling:4b00582510783680be63ab1bb6df87bc5fbe3ffc \
+    module-settings:8fe3bb14674df0710b0f94ed13b683863b5e60ac \
+    module-languages:71ea4a6f60e9bcb43ddd8c6b206ab78aa3d3720b \
+    module-documents:214a55a28e891d26c397abfcdaf05d26d72d8ca9 \
+    module-contents:d3a31c6f77dfd9eba1003e8072b209d92f3155e8; do
     test "$(git -C "$sources/${entry%%:*}" rev-parse HEAD)" = "${entry#*:}"
 done
-# Freeze only the three manifests whose feature pins would change on dev
-# integration. All package code and Git references remain those qualified above.
+# Use unchanged development manifests. No temporary Composer rewrites.
 original_sources="$sources"
 sources="$workspace/candidate-sources"
 mkdir -p "$sources"
-for slug in core tooling module-settings module-auth module-menus module-gdpr; do
-    ln -s "$original_sources/$slug" "$sources/$slug"
-done
-for slug in module-languages module-documents module-contents; do
-    cp -a "$original_sources/$slug" "$sources/$slug"
-    test -z "$(git -C "$sources/$slug" status --porcelain --untracked-files=no)"
-done
-php "$root/tests/Fixtures/Editorial/prepare.php" "$target" "$sources" normalize
-for slug in module-languages module-documents module-contents; do
-    test "$(git -C "$sources/$slug" rev-parse HEAD)" = "$(git -C "$original_sources/$slug" rev-parse HEAD)"
-    test "$(git -C "$sources/$slug" diff --name-only)" = composer.json
+for slug in core tooling module-settings module-languages module-documents module-auth module-contents module-menus module-gdpr; do
     test -z "$(git -C "$original_sources/$slug" status --porcelain --untracked-files=no)"
+    ln -s "$original_sources/$slug" "$sources/$slug"
 done
 php "$solver" "$target" --prepare "$variant"
 php "$root/tests/Fixtures/Deployment/prepare-maintenance-assembly.php" "$target" "$sources/core" "$sources/tooling" "$sources/module-settings"
