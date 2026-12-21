@@ -166,3 +166,9 @@ EN: after Setup, main push delivery is opt-in and requires a qualified server ma
 Le squelette ne contient plus `.env.dev`. Le secret runtime appartient au projet et `.env.test` est réservé aux tests. En production, la copie privée reste `secrets/.env`. Voir [ADR 0011](docs/adr/0011-bootstrap-php-natif.md) pour les projets existants et la conservation des données chiffrées.
 
 The skeleton no longer ships `.env.dev`. The runtime secret belongs to the project and `.env.test` is test-only. Production retains the private `secrets/.env` copy. See ADR 0011 for existing projects and encrypted-data preservation.
+
+## Documents — CI
+
+**FR** Dans l’assemblage de maintenance avec Documents, `documents-setup` vérifie après le précache que `config/routes/documents.yaml` et la recette Flex déclarent uniquement l’import par attributs des contrôleurs du module. Le commentaire ajouté par Tooling est ignoré. Un fichier absent, un lien symbolique ou un import supplémentaire fait échouer le test. Le test HTTP vérifie séparément que `/apibo/documents/{id}` répond 404.
+
+**EN** In the maintenance assembly with Documents, after precache, `documents-setup` checks that both `config/routes/documents.yaml` and the Flex recipe declare only the attribute import for the module’s controllers. The comment added by Tooling is ignored. A missing file, a symbolic link or an extra import fails the test. The HTTP test separately checks that `/apibo/documents/{id}` returns 404.

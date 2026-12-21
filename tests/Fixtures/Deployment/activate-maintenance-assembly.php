@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Symfony\Component\Yaml\Yaml;
+
 $root = realpath($argv[1] ?? '');
 if ($root === false || !is_file($root.'/.symsvel/bundles.php') || !is_link($root.'/vendor/symsvel-framework/module-settings')) {
     throw new RuntimeException('Isolated prepared native bundle map required.');
@@ -19,8 +21,25 @@ if (is_file($root.'/vendor/symsvel-framework/module-documents/composer.json')) {
     if (!in_array(\SymSvel\Module\Documents\DocumentsBundle::class, $native, true)) {
         throw new RuntimeException('Missing native Documents bundle.');
     }
-    if (file_exists($root.'/config/routes/documents.yaml')) {
-        throw new RuntimeException('Documents must not publish a generic route import.');
+    // Tooling adds a generated header for path packages. Check the parsed
+    // import against both the actual recipe and the allowed controller scope.
+    $package = 'symsvel-framework/module-documents';
+    $relative = 'config/routes/documents.yaml';
+    $recipe = json_decode((string) file_get_contents($root.'/vendor/'.$package.'/recipe/recipe.json'), true, 32, JSON_THROW_ON_ERROR);
+    $lines = $recipe['manifests'][$package]['files'][$relative]['contents'] ?? null;
+    $expected = ['documents' => [
+        'resource' => [
+            'path' => '../../vendor/'.$package.'/back/src/Controller/',
+            'namespace' => 'SymSvel\\Module\\Documents\\Controller',
+        ],
+        'type' => 'attribute',
+    ]];
+    if (!is_array($lines) || !array_is_list($lines) || Yaml::parse(implode("\n", $lines)) !== $expected) {
+        throw new RuntimeException($package.'/recipe/recipe.json#'.$relative);
+    }
+    $import = $root.'/'.$relative;
+    if (is_link($import) || !is_file($import) || Yaml::parseFile($import) !== $expected) {
+        throw new RuntimeException($import.' != '.$package.'/recipe/recipe.json#'.$relative);
     }
 }
 file_put_contents($root.'/config/bundles.php', "<?php\n\nreturn ".var_export($bundles, true).";\n");
