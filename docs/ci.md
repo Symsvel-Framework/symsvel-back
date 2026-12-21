@@ -141,3 +141,7 @@ EN: [lock qualification](https://github.com/Symsvel-Framework/symsvel-back/actio
 FR — Le job `documents-setup` assemble Contents depuis `dev` avec des sources locales prioritaires pour Documents et Tooling. Les révisions Documents `214a55a2` et Tooling `cdc4a2d0` incluent les projections publiques et leur récupération. Lors d’une évolution de ce contrat, actualiser les deux références et vérifier le démarrage du conteneur Symfony puis les tests HTTP et navigateur de l’assemblage.
 
 EN — The `documents-setup` job combines Contents from `dev` with local sources taking precedence for Documents and Tooling. Documents `214a55a2` and Tooling `cdc4a2d0` include public projections and recovery. When this contract changes, refresh both references and verify Symfony container startup followed by the assembled HTTP and browser tests.
+
+FR — Qualification isolée de Twig ^3.32.1 avec validation stricte et audits complet et production.
+
+EN — Isolated Twig ^3.32.1 qualification with strict validation and full and production audits.
