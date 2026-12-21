@@ -7,6 +7,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   assembled:
     runs-on: ubuntu-24.04
@@ -67,6 +70,9 @@ jobs:
           extensions: ctype, iconv, intl, pdo_sqlite, sodium, curl, fileinfo, dom, mbstring
           coverage: none
           tools: composer:v2
+      - uses: ./.github/actions/composer-archives
+        with:
+          graph: assembled
       - name: Assemble qualified module candidates and run native HTTP qualification
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}

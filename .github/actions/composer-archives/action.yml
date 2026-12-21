@@ -1,0 +1,19 @@
+name: Composer archives
+description: Reuse package archives without persisting credentials, VCS metadata or installed vendors
+inputs:
+  graph:
+    description: Dependency set (locked or assembled)
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Isolate Composer cache
+      shell: bash
+      run: echo "COMPOSER_CACHE_DIR=$RUNNER_TEMP/symsvel-composer" >> "$GITHUB_ENV"
+    - uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/symsvel-composer/files
+        key: composer-files-v1-${{ runner.os }}-${{ inputs.graph }}-${{ hashFiles('composer.lock', 'config/symsvel-native-modules.json') }}
+        restore-keys: |
+          composer-files-v1-${{ runner.os }}-${{ inputs.graph }}-
+          composer-files-v1-${{ runner.os }}-

@@ -27,6 +27,9 @@ jobs:
           extensions: ctype, iconv, intl, pdo_sqlite, sodium
           coverage: none
           tools: composer:v2
+      - uses: ./.github/actions/composer-archives
+        with:
+          graph: locked
       - name: Verify native maintenance contract without Composer
         run: php tests/Fixtures/Deployment/check-native-maintenance.php
       - name: Verify native request draining
@@ -234,6 +237,9 @@ jobs:
           extensions: ctype, iconv, intl, pdo_sqlite, sodium, mbstring, curl, zip, fileinfo
           coverage: none
           tools: composer:v2
+      - uses: ./.github/actions/composer-archives
+        with:
+          graph: locked
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -290,6 +296,9 @@ jobs:
           extensions: ctype, iconv, intl, pdo_sqlite, sodium, fileinfo
           coverage: none
           tools: composer:v2
+      - uses: ./.github/actions/composer-archives
+        with:
+          graph: locked
       - name: Resolve native qualification dependencies
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}
@@ -334,6 +343,9 @@ jobs:
           extensions: ctype, iconv, intl, pdo_sqlite, sodium, curl
           coverage: none
           tools: composer:v2
+      - uses: ./.github/actions/composer-archives
+        with:
+          graph: assembled
       - name: Qualify integrated dev maintenance with real HTTP and SQLite
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}
@@ -380,6 +392,9 @@ jobs:
           extensions: pdo_sqlite, ctype, iconv, intl, sodium, curl, openssl, dom, mbstring
           coverage: none
           tools: composer:v2
+      - uses: ./.github/actions/composer-archives
+        with:
+          graph: assembled
       - name: Qualify integrated native Mails with real HTTP and SQLite
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}
@@ -411,6 +426,9 @@ jobs:
           extensions: ctype, iconv, intl, pdo_sqlite, sodium
           coverage: none
           tools: composer:v2
+      - uses: ./.github/actions/composer-archives
+        with:
+          graph: assembled
       - name: Install locked dependencies
         env:
           SYMSVEL_READ_TOKEN: ${{ github.token }}
