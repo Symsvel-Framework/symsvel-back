@@ -38,6 +38,13 @@ if (is_file($root.'/vendor/symsvel-framework/module-documents/composer.json')) {
         throw new RuntimeException($package.'/recipe/recipe.json#'.$relative);
     }
     $import = $root.'/'.$relative;
+    // With Flex disabled, archive installs need the recipe copied here.
+    // Tooling owns path installs. Never repair a missing generated import.
+    if (!is_link($root.'/vendor/'.$package) && !file_exists($import) && !is_link($import)) {
+        if (false === file_put_contents($import, implode("\n", $lines))) {
+            throw new RuntimeException($import);
+        }
+    }
     if (is_link($import) || !is_file($import) || Yaml::parseFile($import) !== $expected) {
         throw new RuntimeException($import.' != '.$package.'/recipe/recipe.json#'.$relative);
     }
