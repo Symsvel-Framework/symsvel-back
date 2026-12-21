@@ -135,3 +135,9 @@ EN: only during isolated resolution, a Satis timeout may be worked around by usi
 FR : [qualification du verrou](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/50263339778) : 20 composants Symfony mis à jour vers 8.1.15 (les 19 concernés et DependencyInjection), aucune installation ni suppression, Core/Tooling inchangés. Validation stricte et audits complet et production réussis (zéro avis). La génération Composer actualise aussi les métadonnées `published-time` et `plugin-api-version` sans modifier les références des autres paquets. CI et CT restent requis.
 
 EN: [lock qualification](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/50263339778): 20 Symfony components updated to 8.1.15 (the 19 affected components plus DependencyInjection), no installs or removals, Core/Tooling unchanged. Strict validation and full and production audits passed (zero advisories). Composer also refreshes `published-time` and `plugin-api-version` metadata without changing other package references. CI and crash tests are still required.
+
+## Documents et Contents / Documents and Contents
+
+FR — Le job `documents-setup` assemble Contents depuis `dev` avec des sources locales prioritaires pour Documents et Tooling. Les révisions Documents `214a55a2` et Tooling `cdc4a2d0` incluent les projections publiques et leur récupération. Lors d’une évolution de ce contrat, actualiser les deux références et vérifier le démarrage du conteneur Symfony puis les tests HTTP et navigateur de l’assemblage.
+
+EN — The `documents-setup` job combines Contents from `dev` with local sources taking precedence for Documents and Tooling. Documents `214a55a2` and Tooling `cdc4a2d0` include public projections and recovery. When this contract changes, refresh both references and verify Symfony container startup followed by the assembled HTTP and browser tests.
