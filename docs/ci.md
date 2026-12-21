@@ -141,3 +141,9 @@ EN: [lock qualification](https://github.com/Symsvel-Framework/symsvel-back/actio
 FR — Le job `documents-setup` assemble Contents depuis `dev` avec des sources locales prioritaires pour Documents et Tooling. Les révisions Documents `214a55a2` et Tooling `cdc4a2d0` incluent les projections publiques et leur récupération. Lors d’une évolution de ce contrat, actualiser les deux références et vérifier le démarrage du conteneur Symfony puis les tests HTTP et navigateur de l’assemblage.
 
 EN — The `documents-setup` job combines Contents from `dev` with local sources taking precedence for Documents and Tooling. Documents `214a55a2` and Tooling `cdc4a2d0` include public projections and recovery. When this contract changes, refresh both references and verify Symfony container startup followed by the assembled HTTP and browser tests.
+
+### Twig 3.32.1 — 2026-12-21
+
+FR — Après quatre avis sur Twig, le Back exige `twig/twig ^3.32.1`. La [qualification Composer](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/50831004792) a uniquement mis à jour Twig de 3.31.1 à 3.32.1. Validation stricte réussie, aucun avis dans les audits complet et production. La CI de dev et le CT local restent nécessaires avant promotion.
+
+EN — Following four Twig advisories, Back requires `twig/twig ^3.32.1`. The [Composer qualification](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/50831004792) updated only Twig from 3.31.1 to 3.32.1. Strict validation passed and both full and production audits returned no advisories. Dev CI and a local crash test remain required before promotion.
