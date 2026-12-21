@@ -105,6 +105,7 @@ jobs:
       - name: Test native setup PHP CLI resolution with Tooling dev
         if: github.ref == 'refs/heads/dev'
         run: |
+          php tests/Fixtures/Composer/use-direct-git.php
           composer config repositories.symsvel-tooling-ci '{"type":"path","url":"./.symtooling-ci","options":{"symlink":true,"versions":{"symsvel-framework/tooling":"dev-dev"}}}'
           composer require --dev 'symsvel-framework/tooling:dev-dev' --with-all-dependencies --no-scripts --no-interaction --no-progress
           php -r 'require "vendor/autoload.php"; if (!class_exists(\SymSvel\Tooling\Process\PhpCliExecutableResolver::class)) { exit(1); }'
@@ -306,6 +307,7 @@ jobs:
           set -euo pipefail
           export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
           composer --working-dir=.symcli-ci install --no-interaction --no-plugins --no-scripts --prefer-dist --no-progress
+          php tests/Fixtures/Composer/use-direct-git.php
           composer config repositories.symsvel-tooling-ci '{"type":"path","url":"./.symtooling-ci","options":{"symlink":true,"versions":{"symsvel-framework/tooling":"dev-dev"}}}'
           composer require --dev 'symsvel-framework/tooling:dev-dev' --with-all-dependencies --no-scripts --no-interaction --no-progress
           composer audit --locked
