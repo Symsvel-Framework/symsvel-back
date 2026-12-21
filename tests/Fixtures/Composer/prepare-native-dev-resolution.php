@@ -22,6 +22,13 @@ if ($variant === 'tracking') {
 $packages = array_merge(['symsvel-framework/core', 'symsvel-framework/tooling'], $modules);
 
 if (($argv[2] ?? '') === '--verify') {
+    $prepared = json_decode((string) file_get_contents($target.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+    foreach ($prepared['repositories'] as $repository) {
+        if (str_starts_with($repository['url'] ?? '', 'https://github.com/Symsvel-Framework/symsvel-')
+            && $repository['type'] !== 'git') {
+            throw new RuntimeException('Native resolution must use Git directly for public SymSvel sources.');
+        }
+    }
     $lock = json_decode((string) file_get_contents($target.'/composer.lock'), true, 512, JSON_THROW_ON_ERROR);
     $versions = array_column(array_merge($lock['packages'], $lock['packages-dev']), 'version', 'name');
     foreach ($packages as $package) {
@@ -46,13 +53,22 @@ $manifest['repositories'] = array_values(array_filter(
     static fn (array $repo): bool => !(($repo['type'] ?? '') === 'composer'
         && in_array(rtrim($repo['url'] ?? '', '/'), ['https://packages.symsvel.com', 'https://packages.xavier-tezza.fr'], true)),
 ));
+// Force Composer's Git driver for public SymSvel sources in this disposable
+// manifest only. Auto-detecting GitHub walks the REST API for each tag and
+// branch in every matrix job, exhausting the shared repository quota.
+foreach ($manifest['repositories'] as $index => $repository) {
+    if (($repository['type'] ?? '') === 'vcs'
+        && str_starts_with($repository['url'] ?? '', 'https://github.com/Symsvel-Framework/symsvel-')) {
+        $manifest['repositories'][$index]['type'] = 'git';
+    }
+}
 $manifest['require']['symsvel-framework/core'] = 'dev-dev';
 $manifest['require-dev']['symsvel-framework/tooling'] = 'dev-dev';
 foreach ($modules as $package) {
     $manifest['require'][$package] = 'dev-dev';
     $slug = substr($package, strlen('symsvel-framework/'));
     $manifest['repositories'][] = [
-        'type' => 'vcs',
+        'type' => 'git',
         'url' => 'https://github.com/Symsvel-Framework/symsvel-'.$slug.'.git',
     ];
 }
