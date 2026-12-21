@@ -19,6 +19,9 @@ $imageBase='/apibo/contents/'.$imageId;
 foreach (['en','fr'] as $locale) {
     http($imageBase.'/locales',201,'POST',['locale'=>$locale,'slug'=>'native-image-'.$locale],$bo);
 }
+$beforeGeneric=(int)$db->fetchOne('SELECT COUNT(*) FROM symsvel_content_uploads WHERE content_id=?',[$imageId]);
+http($imageBase.'/fr/documents',400,'POST',token:$bo,file:$file);
+ensure((int)$db->fetchOne('SELECT COUNT(*) FROM symsvel_content_uploads WHERE content_id=?',[$imageId])===$beforeGeneric,'Generic image rejection left a reservation.');
 $uploadRoute=$imageBase.'/fr/images/gallery';
 http($uploadRoute,401,'POST',file:$file);
 http($uploadRoute,401,'POST',token:$app,file:$file);

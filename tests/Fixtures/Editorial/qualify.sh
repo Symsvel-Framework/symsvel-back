@@ -37,7 +37,7 @@ for entry in \
     module-settings:982c4d41e69631435c72f54674bbed278652b6ec \
     module-languages:eaf8c321e90bf022aa2a0a98af434388b793e039 \
     module-documents:22f8de0630d9f6886ca53826826a7d28ce6a6207 \
-    module-contents:7407a6f3747ada578e6d80c7cda59a9fe6ccf03f; do
+    module-contents:6d313c38051e00d22aef4f3987211429fd879bfd; do
     test "$(git -C "$sources/${entry%%:*}" rev-parse HEAD)" = "${entry#*:}"
 done
 # Freeze only the three manifests whose feature pins would change on dev
@@ -87,13 +87,8 @@ if [[ "$variant" == all ]]; then scopes+=(app front); fi
 for scope in "${scopes[@]}"; do mkdir "$workspace/$scope"; done
 php -r 'require "vendor/autoload.php"; $backend=getcwd(); $modules=(new \SymSvel\Tooling\Module\ComposerModuleSynchronizer())->prepare($backend); $catalog=new \SymSvel\Tooling\I18n\TranslationSourceCatalog(); $inventory=$catalog->collect($backend,$modules); $count=$catalog->assertNativeBilingual($inventory); $catalog->publish($backend,$inventory); echo "Qualified native translation keys: ".$count.PHP_EOL;'
 for scope in "${scopes[@]}"; do rmdir "$workspace/$scope"; done
-# Activate the exact three proposed writer bindings only in the disposable
-# candidate copy, after source reference and manifest normalization checks.
-if [[ "$active" == 1 ]]; then
-    php "$root/tests/Fixtures/Editorial/activate-image-writers.php" "$target" "$sources/module-contents"
-    test "$(git -C "$sources/module-contents" diff --name-only | sort)" = "$(printf '%s\n' back/src/ContentsBundle.php composer.json)"
-    php -l "$sources/module-contents/back/src/ContentsBundle.php"
-fi
+# Exercise the candidate bundle without rewriting its service definitions.
+git -C "$sources/module-contents" diff --exit-code -- back/src/ContentsBundle.php
 # Exercise the real two-phase local HTTP wizard. The worker must remain
 # unresolved throughout setup, migration, settings and translation bootstrap.
 unset APP_ENV APP_DEBUG APP_SECRET DATABASE_URL
