@@ -76,7 +76,21 @@ final class DocumentStorageSetup
             throw new \InvalidArgumentException(self::text('setup.documents.writer_handoff'));
         }
 
+        $account = getenv('SYMSVEL_HTTP_USER', true);
+        if (is_string($account) && $account !== '') {
+            self::assertWriterAccount($account, $uid);
+        }
+
         return $uid;
+    }
+
+    /** Match the CLI-selected account to the UID passed to the volume probe. */
+    public static function assertWriterAccount(string $account, int $uid): void
+    {
+        $identity = function_exists('posix_getpwnam') ? posix_getpwnam($account) : false;
+        if ($uid <= 0 || $identity === false || $identity['uid'] !== $uid) {
+            throw new \InvalidArgumentException(self::text('setup.documents.writer_changed'));
+        }
     }
 
     /** Set exclusively by the CLI after the physical writer probe succeeds. */

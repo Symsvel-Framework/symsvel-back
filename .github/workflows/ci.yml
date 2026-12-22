@@ -396,13 +396,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-tooling
-          ref: 6e85302d28370fb3dbb3a48aa3c159b8d3af41d9
+          ref: cdc4a2d0b9f2c96e1254b40a709422a3966e2e1e
           path: .symdocuments-tooling
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: Symsvel-Framework/symsvel-module-documents
-          ref: 5319a1fcba3ff273464eefdfbcac87a69c68eac2
+          ref: 214a55a28e891d26c397abfcdaf05d26d72d8ca9
           path: .symdocuments-module
           persist-credentials: false
       - uses: shivammathur/setup-php@v2

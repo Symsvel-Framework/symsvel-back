@@ -51,6 +51,27 @@ final class DocumentStorageSetupTest extends TestCase
         }
     }
 
+    public function testSelectedAccountMustMatchTheWriterUid(): void
+    {
+        foreach (['en', 'fr'] as $locale) {
+            $label = DocumentStorageSetup::text('setup.documents.writer_selected', $locale);
+            self::assertStringContainsString('%account%', $label);
+            self::assertStringContainsString('%uid%', $label);
+            self::assertStringContainsString('SYMSVEL_HTTP_USER', DocumentStorageSetup::text('setup.documents.writer_changed', $locale));
+        }
+        if (!function_exists('posix_getpwuid') || !function_exists('posix_geteuid')) {
+            return;
+        }
+        $uid = posix_geteuid();
+        $account = posix_getpwuid($uid);
+        self::assertIsArray($account);
+        if ($uid > 0) {
+            DocumentStorageSetup::assertWriterAccount($account['name'], $uid);
+        }
+        $this->expectException(\InvalidArgumentException::class);
+        DocumentStorageSetup::assertWriterAccount($account['name'], $uid + 1);
+    }
+
     public function testStorageHelpIdentifiesNativePublicDirectoryInBothLanguages(): void
     {
         foreach (['en', 'fr', 'de'] as $locale) {
