@@ -1,0 +1,18 @@
+# FR : trois contrôles simultanés sans dépôt ni jeton en écriture.
+# EN : three simultaneous checks without checkout or write access.
+name: Bousier
+on:
+  push:
+    branches: [ci/check-bousier-20261222]
+permissions: {}
+jobs:
+  runner:
+    runs-on: [self-hosted, bousier-ci]
+    timeout-minutes: 2
+    strategy:
+      matrix:
+        slot: [1, 2, 3]
+    steps:
+      - run: |
+          echo "$RUNNER_NAME"
+          sleep 15
