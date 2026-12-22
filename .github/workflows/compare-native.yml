@@ -1,0 +1,39 @@
+name: Composer comparison
+on:
+  push:
+    branches: [ci/compare-native-git-20261222]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+      - run: |
+          set -eu
+          script=tests/Fixtures/Composer/prepare-native-dev-resolution.php
+          git show 739a1716d24d7678380248b35a22b0199d2a7f12:"$script" > tests/Fixtures/Composer/baseline.php
+          for variant in baseline tracking bo-only all; do
+            target="$(mktemp -d)"
+            file="$script"
+            scope="$variant"
+            if [ "$variant" = baseline ]; then file=tests/Fixtures/Composer/baseline.php; scope=tracking; fi
+            php "$file" "$target" --prepare "$scope"
+            composer --working-dir="$target" update --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist -vvv 2>"$target/trace" || { grep -E 'Problem [0-9]|Your requirements|Could not|Failed to|API limit' "$target/trace" | head -5; exit 1; }
+            echo "$variant"
+            grep -c 'Downloading https://api.github.com/repos/' "$target/trace" || true
+            php "$file" "$target" --verify "$scope"
+            composer --working-dir="$target" audit --locked
+            jq -r '(.packages + .["packages-dev"])[] | [.name,.version,.source.reference] | @tsv' "$target/composer.lock" | sort > "$variant.tsv"
+          done
+          diff baseline.tsv tracking.tsv
+        env:
+          COMPOSER_AUTH: '{"github-oauth":{"github.com":"${{ github.token }}"}}'

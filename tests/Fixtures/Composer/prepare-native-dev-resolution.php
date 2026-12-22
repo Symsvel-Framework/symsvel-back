@@ -22,9 +22,20 @@ if ($variant === 'tracking') {
 $packages = array_merge(['symsvel-framework/core', 'symsvel-framework/tooling'], $modules);
 
 if (($argv[2] ?? '') === '--verify') {
+    $manifest = json_decode((string) file_get_contents($target.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+    $gitSources = [];
+    foreach ($manifest['repositories'] as $repo) {
+        if (($repo['type'] ?? '') === 'vcs' && ($repo['no-api'] ?? false) === true) {
+            $gitSources[] = $repo['url'];
+        }
+    }
     $lock = json_decode((string) file_get_contents($target.'/composer.lock'), true, 512, JSON_THROW_ON_ERROR);
     $versions = array_column(array_merge($lock['packages'], $lock['packages-dev']), 'version', 'name');
     foreach ($packages as $package) {
+        $url = 'https://github.com/Symsvel-Framework/symsvel-'.substr($package, strlen('symsvel-framework/')).'.git';
+        if (!in_array($url, $gitSources, true)) {
+            throw new RuntimeException($package.' / repositories / no-api');
+        }
         if (($versions[$package] ?? null) !== 'dev-dev') {
             throw new RuntimeException($package.' must resolve to dev-dev; got '.($versions[$package] ?? 'missing'));
         }
@@ -55,6 +66,12 @@ foreach ($modules as $package) {
         'type' => 'vcs',
         'url' => 'https://github.com/Symsvel-Framework/symsvel-'.$slug.'.git',
     ];
+}
+// Read official dev metadata via Git while retaining Composer's dist archives.
+foreach ($manifest['repositories'] as $index => $repo) {
+    if (($repo['type'] ?? '') === 'vcs' && str_starts_with($repo['url'] ?? '', 'https://github.com/Symsvel-Framework/symsvel-')) {
+        $manifest['repositories'][$index]['no-api'] = true;
+    }
 }
 if (file_put_contents($target.'/composer.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n") === false) {
     throw new RuntimeException('Cannot write isolated Composer manifest.');
