@@ -129,3 +129,27 @@ EN: Back requires Tooling `^1.6` for the editorial promotion; Composer must lock
 FR : `ComposerStableLockTest` vérifie la contrainte stable `^1.6` et le minimum verrouillé Tooling `1.6.0` ; les assertions du canal `dev-dev`, de fraîcheur du verrou et d'intégrité des références restent inchangées.
 
 EN: `ComposerStableLockTest` checks the stable `^1.6` constraint and locked Tooling minimum `1.6.0`; dev-dev channel, lock freshness and reference integrity assertions are unchanged.
+
+## Maintenance Composer / Composer maintenance (2026-12-20)
+
+FR : le proxy Dependabot bloque le catalogue Satis public (HTTP 403, egress not allowlisted). La déclaration d’un registre `composer-repository` sans identifiants a été rejetée par le validateur GitHub. Le rétroportage de sécurité conserve la configuration valide de `main` ; aucun identifiant fictif ni secret n’est ajouté. La résolution du proxy est un chantier distinct ; les audits bloquants Composer restent actifs, et le prochain job de maintenance doit être contrôlé.
+
+EN: the Dependabot proxy blocks the public Satis catalogue (HTTP 403, egress not allowlisted). GitHub’s validator rejected a `composer-repository` declaration without credentials. The security backport retains the valid `main` configuration; no dummy credential or secret is added. Proxy resolution is tracked separately; blocking Composer audits remain active and the next maintenance job must be checked.
+
+## Security maintenance / Maintenance de sécurité (2026-12-18)
+
+FR : l'audit bloquant Back sur dev du 18 décembre signale 66 avis sur 19 composants Symfony. Les correctifs publiés dans Symfony 8.1.15 le 16 décembre imposent de relever les planchers des dépendances directes concernées et du conflit `symfony/security-http` sans changer la branche 8.1 ni PHP 8.4. La résolution ciblée utilise Composer, `--with-dependencies --minimal-changes`, sans scripts ni installation ; la qualification isolée contraint les composants Symfony 8.1 du lock à rester dans cette série même sans plugin Flex. Les audits complet et production, la validation stricte du manifeste et la CI de dev sont obligatoires, ainsi que le CT avant promotion stable. Les versions Core/Tooling ne sont pas volontairement modifiées. Aucun avis ignoré ni modification des garde-fous CI.
+
+EN: the blocking Back dev audit on December 18 reports 66 advisories affecting 19 Symfony components. Fixes released in Symfony 8.1.15 on December 16 require raising the affected direct dependency floors and `symfony/security-http` conflict without switching the Symfony 8.1 or PHP 8.4 series. Resolve the targeted packages with Composer `--with-dependencies --minimal-changes` without scripts or installation; the isolated qualification explicitly keeps Symfony 8.1 lock components in that series even without the Flex plugin. Full and production audits, strict manifest validation, dev CI and crash tests before stable promotion are mandatory. Core/Tooling versions are not intentionally changed. No ignored advisory or CI guard bypass.
+
+FR : lors de la résolution isolée seulement, le catalogue Satis peut être écarté en cas de timeout au profit des déclarations VCS publiques déjà présentes ; le manifeste original est restauré intégralement, et seul le hash de contenu du lock est recalculé par l'implémentation native Composer. Les versions et références Git internes verrouillées doivent rester identiques. La distribution stable conserve Satis.
+
+EN: only during isolated resolution, a Satis timeout may be worked around by using the existing public VCS declarations; restore the entire original manifest and recompute only the lock content hash using Composer's native implementation. Locked internal versions and Git references must remain identical. Stable distribution retains Satis.
+
+FR : [qualification du verrou](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/50263339778) : 20 composants Symfony mis à jour vers 8.1.15 (les 19 concernés et DependencyInjection), aucune installation ni suppression, Core/Tooling inchangés. Validation stricte et audits complet et production réussis (zéro avis). La génération Composer actualise aussi les métadonnées `published-time` et `plugin-api-version` sans modifier les références des autres paquets. CI et CT restent requis.
+
+EN: [lock qualification](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/50263339778): 20 Symfony components updated to 8.1.15 (the 19 affected components plus DependencyInjection), no installs or removals, Core/Tooling unchanged. Strict validation and full and production audits passed (zero advisories). Composer also refreshes `published-time` and `plugin-api-version` metadata without changing other package references. CI and crash tests are still required.
+
+FR : rétroportage sur la branche stable : conserver expressément Tooling `^1.6` / `v1.6.0` et les références internes déjà verrouillées sur `main`. Les 20 entrées Symfony qualifiées sur dev sont reprises ; le hash Composer est recalculé conformément à Locker::getContentHash et vérifié contre les hashes existants. La validation Composer stricte, les audits, la CI et le CT de ce candidat stable restent requis.
+
+EN: stable backport explicitly retains Tooling `^1.6` / `v1.6.0` and internal references already locked on `main`. Carry over the 20 Symfony entries qualified on dev; recompute the Composer content hash following Locker::getContentHash, cross-checking existing hashes. Strict Composer validation, audits, CI and crash testing of this stable candidate are still required.
