@@ -7,7 +7,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 php="$(command -v php)"
 case "$(uname -s):$#:${1:-}" in
-    Linux:0:)
+    Linux:0:|Linux:1:--interactive-production)
         writer=www-data
         environment=prod
         command -v setfacl >/dev/null
@@ -88,7 +88,23 @@ if [[ "$environment" == dev ]]; then
     test "$(root_identity)" = "$identity_before"
     test "$(root_acl)" = "$acl_before"
 else
-    SYMSVEL_PRODUCTION_HTTP_USER="$writer" composer run-script post-install-cmd --no-interaction
+    if [[ "${1:-}" == --interactive-production ]]; then
+        # The real Composer Event IO is exercised on a PTY. Cancellation must
+        # leave the fresh anchors untouched; --no-interaction must not ask even
+        # on a TTY. Reset only the disposable fixture's unshared roots before the
+        # successful split-account installation.
+        python3 "$root/tests/Fixtures/Deployment/qualify-composer-http-account.py" cancel "$writer"
+        test ! -e var/cache
+        test ! -e var/log
+        python3 "$root/tests/Fixtures/Deployment/qualify-composer-http-account.py" unattended "$writer"
+        test -d var/cache
+        test -d var/log
+        ! getfacl -cp var/cache var/log | grep -q "^default:user:$writer:"
+        rm -rf -- var/cache var/log
+        python3 "$root/tests/Fixtures/Deployment/qualify-composer-http-account.py" manual "$writer"
+    else
+        SYMSVEL_PRODUCTION_HTTP_USER="$writer" composer run-script post-install-cmd --no-interaction
+    fi
     identity_before="$(root_identity)"
     acl_before="$(root_acl)"
 fi

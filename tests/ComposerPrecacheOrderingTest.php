@@ -16,8 +16,9 @@ final class ComposerPrecacheOrderingTest extends TestCase
         $composer = json_decode((string) file_get_contents($root.'/composer.json'), true, 512, JSON_THROW_ON_ERROR);
         foreach (['post-install-cmd', 'post-update-cmd'] as $hook) {
             $scripts = $composer['scripts'][$hook];
-            self::assertSame('@php scripts/symsvel-module-precache.php', $scripts[0]);
-            self::assertSame('@auto-scripts', $scripts[1]);
+            self::assertSame('App\\Composer\\ProductionHttpAccountHook::select', $scripts[0]);
+            self::assertSame('@php scripts/symsvel-module-precache.php', $scripts[1]);
+            self::assertSame('@auto-scripts', $scripts[2]);
             self::assertContains('@php scripts/symsvel-module-sync.php', $scripts);
         }
         self::assertFileExists($root.'/scripts/symsvel-module-precache.php');

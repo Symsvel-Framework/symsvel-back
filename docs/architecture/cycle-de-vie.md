@@ -99,3 +99,9 @@ Les URL `dist` des deux packages dans le lock doivent cibler les dépôts GitHub
 `Symsvel-Framework/symsvel-core` et `Symsvel-Framework/symsvel-tooling`
 (et non les noms abrégés des packages Composer). Le test vérifie le chemin
 intégral des archives pour détecter cette erreur avant une publication.
+
+## Sélection initiale du compte HTTP / Initial HTTP account selection
+
+FR : avant le précache, un adaptateur de l'événement Composer transmet les entrées/sorties natives à Tooling, uniquement en terminal interactif. Tooling identifie le contexte initial Linux, demande une confirmation explicite du compte PHP et réutilise la préparation des ACL existante. Le mode non interactif, le compte explicite, les racines déjà provisionnées par la CLI ou l'hébergeur, le Setup existant et les anciens Tooling ne déclenchent aucune question. L'ordre précache → auto-scripts → synchronisation reste inchangé.
+
+EN: before precache, a Composer event adapter passes native IO to Tooling only in an interactive terminal. Tooling checks the initial Linux context, requires explicit PHP account confirmation, and reuses the existing ACL preparation. Noninteractive mode, an explicit account, roots already provisioned by CLI or host, existing Setup and older Tooling never prompt. The precache → auto-scripts → synchronization ordering is unchanged.
