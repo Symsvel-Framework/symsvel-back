@@ -116,25 +116,11 @@ FR : Native editorial assembly épingle les candidats Contents et Menus. Les var
 
 FR : les assemblages HTTP BO seul et complet épinglent la version candidate Contents et Menus dev qualifié. Ils vérifient les compteurs, le déplacement à la racine sans perte de publication, la suppression récursive et la restauration sans republication. L'assemblage complet vérifie aussi la disparition publique des liens de la rubrique supprimée, la conservation de la configuration, le refus des nouvelles associations et leur retrait explicite. Aucun code métier ajouté au Back. EN: BO-only and full HTTP assemblies pin the Contents candidate and qualified Menus dev. They verify counts, relocation to root without publication loss, recursive deletion and restoration without republication. Full assembly also checks public disappearance of deleted-section links, retained configuration, rejected new memberships and explicit removal. No business logic added to Back.
 
-## Qualification de promotion éditoriale / Editorial promotion qualification
-
-FR : l'assemblage HTTP épingle les candidats dev Contents `50239355`, Menus `a34fc67b`, Documents `04b7cd4d`, Languages `94f91834` ainsi que Tooling/Auth/GDPR déjà qualifiés. Les sources path sont vérifiées par SHA et verrou Composer ; le solveur indépendant conserve son rôle. La variante complète crée un document légal versionné, enregistre une acceptation explicite via le contrat serveur de Contents dans la fixture isolée, vérifie la lecture HTTP du titulaire, le refus BO et autre compte, la conservation de la preuve et du média après désactivation/corbeille et le refus d'un compte désactivé. BO seul refuse l'accès sans App. Pas de nouvelle logique métier Back. Le contrôle de transport Composer reste bloquant ; aucun contournement de l'authentification ni des audits. EN: the HTTP assembly pins qualified dev candidates Contents `50239355`, Menus `a34fc67b`, Documents `04b7cd4d`, Languages `94f91834` alongside the existing Tooling/Auth/GDPR candidates. Path sources are verified by SHA and Composer lock; the independent solver remains unchanged. The full variant creates versioned legal content, records explicit evidence through Contents' trusted service in the isolated fixture, checks actual holder HTTP reads, BO/other-account denial, retained proof and media after disabling/trash, and inactive-account rejection. BO-only denies access without App. No Back business logic. Composer transport remains a blocking check; authentication and audits are not bypassed.
-
-## Verrou stable éditorial / Stable editorial lock
-
-FR : Back requiert Tooling `^1.6` pour la promotion éditoriale ; Composer doit verrouiller la release stable v1.6.0 au commit qualifié `fc7b1eed`. Le canal dev conserve ses contraintes `dev-dev`. Validation Composer, audit du verrou et CI de PR avant release Back.
-
-EN: Back requires Tooling `^1.6` for the editorial promotion; Composer must lock stable v1.6.0 at qualified commit `fc7b1eed`. The dev channel retains `dev-dev` constraints. Composer validation, lock audit and PR CI precede the Back release.
-
-FR : `ComposerStableLockTest` vérifie la contrainte stable `^1.6` et le minimum verrouillé Tooling `1.6.0` ; les assertions du canal `dev-dev`, de fraîcheur du verrou et d'intégrité des références restent inchangées.
-
-EN: `ComposerStableLockTest` checks the stable `^1.6` constraint and locked Tooling minimum `1.6.0`; dev-dev channel, lock freshness and reference integrity assertions are unchanged.
-
 ## Maintenance Composer / Composer maintenance (2026-12-20)
 
-FR : le proxy Dependabot bloque le catalogue Satis public (HTTP 403, egress not allowlisted). La déclaration d’un registre `composer-repository` sans identifiants a été rejetée par le validateur GitHub. Le rétroportage de sécurité conserve la configuration valide de `main` ; aucun identifiant fictif ni secret n’est ajouté. La résolution du proxy est un chantier distinct ; les audits bloquants Composer restent actifs, et le prochain job de maintenance doit être contrôlé.
+FR : le proxy Dependabot bloque le catalogue Satis public (HTTP 403, egress not allowlisted). La déclaration d’un registre `composer-repository` sans identifiants a été rejetée par le validateur GitHub sur le candidat stable. Rétablir la configuration précédente, sans identifiant fictif ni secret. La résolution du proxy reste distincte ; les audits bloquants Composer restent actifs, et le prochain job de maintenance doit être contrôlé.
 
-EN: the Dependabot proxy blocks the public Satis catalogue (HTTP 403, egress not allowlisted). GitHub’s validator rejected a `composer-repository` declaration without credentials. The security backport retains the valid `main` configuration; no dummy credential or secret is added. Proxy resolution is tracked separately; blocking Composer audits remain active and the next maintenance job must be checked.
+EN: the Dependabot proxy blocks the public Satis catalogue (HTTP 403, egress not allowlisted). GitHub’s validator rejected a `composer-repository` declaration without credentials on the stable candidate. Restore the previous configuration, without dummy credentials or secrets. Proxy resolution remains separate; blocking Composer audits remain active and the next maintenance job must be checked.
 
 ## Security maintenance / Maintenance de sécurité (2026-12-18)
 
@@ -150,6 +136,58 @@ FR : [qualification du verrou](https://github.com/Symsvel-Framework/symsvel-back
 
 EN: [lock qualification](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/50263339778): 20 Symfony components updated to 8.1.15 (the 19 affected components plus DependencyInjection), no installs or removals, Core/Tooling unchanged. Strict validation and full and production audits passed (zero advisories). Composer also refreshes `published-time` and `plugin-api-version` metadata without changing other package references. CI and crash tests are still required.
 
+## Documents et Contents / Documents and Contents
+
+FR — Le job `documents-setup` assemble Contents depuis `dev` avec des sources locales prioritaires pour Documents et Tooling. Les révisions Documents `214a55a2` et Tooling `cdc4a2d0` incluent les projections publiques et leur récupération. Lors d’une évolution de ce contrat, actualiser les deux références et vérifier le démarrage du conteneur Symfony puis les tests HTTP et navigateur de l’assemblage.
+
+EN — The `documents-setup` job combines Contents from `dev` with local sources taking precedence for Documents and Tooling. Documents `214a55a2` and Tooling `cdc4a2d0` include public projections and recovery. When this contract changes, refresh both references and verify Symfony container startup followed by the assembled HTTP and browser tests.
+
+### Twig 3.32.1 — 2026-12-21
+
+FR — Après quatre avis sur Twig, le Back exige `twig/twig ^3.32.1`. La [qualification Composer](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/50831004792) a uniquement mis à jour Twig de 3.31.1 à 3.32.1. Validation stricte réussie, aucun avis dans les audits complet et production. La CI de dev et le CT local restent nécessaires avant promotion.
+
+EN — Following four Twig advisories, Back requires `twig/twig ^3.32.1`. The [Composer qualification](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/50831004792) updated only Twig from 3.31.1 to 3.32.1. Strict validation passed and both full and production audits returned no advisories. Dev CI and a local crash test remain required before promotion.
+
+### Composer — dev
+
+FR — Dans les manifestes temporaires de `prepare-native-dev-resolution.php`, les dépôts VCS officiels SymSvel utilisent `no-api: true` pour lire les métadonnées via Git. Les trois variantes vérifient cette option et la résolution de chaque paquet attendu en `dev-dev`. Les archives, les audits, le manifeste distribué et Satis restent inchangés. GitHub peut encore être sollicité pour les téléchargements.
+
+EN — In temporary manifests generated by `prepare-native-dev-resolution.php`, official SymSvel VCS repositories use `no-api: true` to read metadata via Git. All three variants check this option and the `dev-dev` resolution of each expected package. Archives, audits, the distributed manifest and Satis remain unchanged. Downloads may still contact GitHub.
+
+FR — [Comparaison du 22 décembre](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/50975363212) sur tracking, sans installation : 521 puis 0 lignes `Downloading https://api.github.com/repos/` dans la trace Composer, à versions et références source identiques. Ce compteur exclut les autres appels des workflows.
+
+EN — [December 22 comparison](https://github.com/Symsvel-Framework/symsvel-back/actions/runs/50975363212) on tracking without installation: 521 then 0 `Downloading https://api.github.com/repos/` entries in Composer logs with identical versions and source references. This count excludes other workflow requests.
+
+## Qualification de promotion éditoriale / Editorial promotion qualification
+
+FR : l'assemblage HTTP épingle les candidats dev Contents `50239355`, Menus `a34fc67b`, Documents `04b7cd4d`, Languages `94f91834` ainsi que Tooling/Auth/GDPR déjà qualifiés. Les sources path sont vérifiées par SHA et verrou Composer ; le solveur indépendant conserve son rôle. La variante complète crée un document légal versionné, enregistre une acceptation explicite via le contrat serveur de Contents dans la fixture isolée, vérifie la lecture HTTP du titulaire, le refus BO et autre compte, la conservation de la preuve et du média après désactivation/corbeille et le refus d'un compte désactivé. BO seul refuse l'accès sans App. Pas de nouvelle logique métier Back. Le contrôle de transport Composer reste bloquant ; aucun contournement de l'authentification ni des audits. EN: the HTTP assembly pins qualified dev candidates Contents `50239355`, Menus `a34fc67b`, Documents `04b7cd4d`, Languages `94f91834` alongside the existing Tooling/Auth/GDPR candidates. Path sources are verified by SHA and Composer lock; the independent solver remains unchanged. The full variant creates versioned legal content, records explicit evidence through Contents' trusted service in the isolated fixture, checks actual holder HTTP reads, BO/other-account denial, retained proof and media after disabling/trash, and inactive-account rejection. BO-only denies access without App. No Back business logic. Composer transport remains a blocking check; authentication and audits are not bypassed.
+
+## Verrou stable éditorial / Stable editorial lock
+
+FR : Back requiert Tooling `^1.6` pour la promotion éditoriale ; Composer doit verrouiller la release stable v1.6.0 au commit qualifié `fc7b1eed`. Le canal dev conserve ses contraintes `dev-dev`. Validation Composer, audit du verrou et CI de PR avant release Back.
+
+EN: Back requires Tooling `^1.6` for the editorial promotion; Composer must lock stable v1.6.0 at qualified commit `fc7b1eed`. The dev channel retains `dev-dev` constraints. Composer validation, lock audit and PR CI precede the Back release.
+
+FR : `ComposerStableLockTest` vérifie la contrainte stable `^1.6` et le minimum verrouillé Tooling `1.6.0` ; les assertions du canal `dev-dev`, de fraîcheur du verrou et d'intégrité des références restent inchangées.
+
+EN: `ComposerStableLockTest` checks the stable `^1.6` constraint and locked Tooling minimum `1.6.0`; dev-dev channel, lock freshness and reference integrity assertions are unchanged.
+
+FR : le proxy Dependabot bloque le catalogue Satis public (HTTP 403, egress not allowlisted). La déclaration d’un registre `composer-repository` sans identifiants a été rejetée par le validateur GitHub. Le rétroportage de sécurité conserve la configuration valide de `main` ; aucun identifiant fictif ni secret n’est ajouté. La résolution du proxy est un chantier distinct ; les audits bloquants Composer restent actifs, et le prochain job de maintenance doit être contrôlé.
+
+EN: the Dependabot proxy blocks the public Satis catalogue (HTTP 403, egress not allowlisted). GitHub’s validator rejected a `composer-repository` declaration without credentials. The security backport retains the valid `main` configuration; no dummy credential or secret is added. Proxy resolution is tracked separately; blocking Composer audits remain active and the next maintenance job must be checked.
+
 FR : rétroportage sur la branche stable : conserver expressément Tooling `^1.6` / `v1.6.0` et les références internes déjà verrouillées sur `main`. Les 20 entrées Symfony qualifiées sur dev sont reprises ; le hash Composer est recalculé conformément à Locker::getContentHash et vérifié contre les hashes existants. La validation Composer stricte, les audits, la CI et le CT de ce candidat stable restent requis.
 
 EN: stable backport explicitly retains Tooling `^1.6` / `v1.6.0` and internal references already locked on `main`. Carry over the 20 Symfony entries qualified on dev; recompute the Composer content hash following Locker::getContentHash, cross-checking existing hashes. Strict Composer validation, audits, CI and crash testing of this stable candidate are still required.
+
+## Promotion stable 1.6.0 / Stable promotion 1.6.0
+
+FR : Back nécessite Tooling `^1.7` ; le verrou doit être régénéré par Composer après publication de Tooling v1.7.0. Conserver les mises à jour de sécurité Symfony 8.1.15 et Twig 3.32.1. Validation stricte, audits et CI obligatoires avant fusion. Les fixtures d'assemblage éditorial épinglent les candidats dev qualifiés au 22 décembre.
+
+EN: Back requires Tooling `^1.7`; regenerate the lock through Composer once Tooling v1.7.0 is published. Retain the Symfony 8.1.15 and Twig 3.32.1 security updates. Strict validation, audits and CI are required before merge. Editorial assembly fixtures pin the qualified December 22 dev candidates.
+
+### Qualification des révisions historiques / Historical revision qualification
+
+FR : conformément à l'ADR Contents 0004, le scénario éditorial assemblé vérifie que le contenu provisionné est ordinaire par défaut, puis active explicitement le versionnement avant la première publication. La vérification HTTP de la pièce jointe historique et de la révocation de son ancienne URL publique reste obligatoire dans les variantes BO seul et tous composants. Les révisions techniques ordinaires remplacées ne constituent pas un historique officiel.
+
+EN: following Contents ADR 0004, the assembled editorial scenario checks that provisioned content defaults to ordinary mode, then explicitly enables versioning before its first publication. HTTP checks of the historical attachment and revocation of its former public URL remain mandatory in both BO-only and all-component variants. Superseded ordinary technical revisions are not official history.

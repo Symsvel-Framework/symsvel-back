@@ -64,6 +64,10 @@ final class StandaloneSetup
             if ($production && $method === 'POST') {
                 self::qualifyProductionRuntime($backend);
             }
+            // Recheck the CLI-qualified owner even when resuming interrupted migrations.
+            if (!$production && ($writer = DocumentStorageSetup::qualifiedLocalWriterUid()) !== null) {
+                DocumentStorageSetup::assertLocalWriter($backend, $writer);
+            }
             $adminPage = str_ends_with($path, '/admin');
             if (!$adminPage) {
                 if ($production && in_array($status, [SetupState::RUNNING, SetupState::DATABASE_READY], true)
@@ -485,7 +489,14 @@ final class StandaloneSetup
         if (DocumentStorageSetup::available()) {
             $body .= '<fieldset><legend>'.self::esc(DocumentStorageSetup::text('setup.documents.title')).'</legend>'
                 .$input(DocumentStorageSetup::text('setup.documents.public_url'), 'storage_public_url', '', false, 'url')
-                .'<p>'.self::esc(DocumentStorageSetup::text('setup.documents.help')).'</p></fieldset>';
+                .'<p>'.self::esc(DocumentStorageSetup::text('setup.documents.help')).'</p>';
+            if (!$production && ($uid = DocumentStorageSetup::qualifiedLocalWriterUid()) !== null) {
+                $name = function_exists('posix_getpwuid') ? (posix_getpwuid($uid)['name'] ?? '') : '';
+                $body .= '<p>'.self::esc(strtr(DocumentStorageSetup::text('setup.documents.writer_selected'), [
+                    '%account%' => $name, '%uid%' => (string) $uid,
+                ])).'</p>';
+            }
+            $body .= '</fieldset>';
         }
         $body .= '<fieldset><legend>Base de données</legend>'
             .'<label for="db_driver">SGBD</label><select id="db_driver" name="db_driver"'.self::errorAttributes('db_driver', $error).'>';

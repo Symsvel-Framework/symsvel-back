@@ -4,3 +4,5 @@ setup.documents.help: 'The storage directory is created alongside backend. For p
 setup.documents.incompatible_tooling: 'The installed Tooling version does not support document storage setup.'
 setup.documents.failed: 'Unable to prepare document storage. Check the server configuration and permissions.'
 setup.documents.writer_handoff: 'The local wizard and the HTTP server use different accounts. Before completing Setup, ask the system administrator to transfer ownership of the new empty storage directory and its public, private and system directories to the selected HTTP account, keeping the restrictive permissions. Qualify the volume under that account before using Documents. Then refresh this page.'
+setup.documents.writer_changed: 'The selected PHP account no longer matches the storage UID. Check SYMSVEL_HTTP_USER and volume ownership before restarting symsvel setup.'
+setup.documents.writer_selected: 'PHP account selected for storage: %account% (UID %uid%). The local wizard server cannot verify the virtual host. If this account is incorrect, stop Setup and check SYMSVEL_HTTP_USER and volume ownership.'
