@@ -83,11 +83,13 @@
             "assets:install %PUBLIC_DIR%": "symfony-cmd"
         },
         "post-install-cmd": [
+            "App\\Composer\\ProductionHttpAccountHook::select",
             "@php scripts/symsvel-module-precache.php",
             "@auto-scripts",
             "@php scripts/symsvel-module-sync.php"
         ],
         "post-update-cmd": [
+            "App\\Composer\\ProductionHttpAccountHook::select",
             "@php scripts/symsvel-module-precache.php",
             "@auto-scripts",
             "@php scripts/symsvel-module-sync.php"
