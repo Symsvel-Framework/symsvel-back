@@ -111,6 +111,13 @@ try {
     $id=http('/apibo/contents/definitions/gdpr.privacy_policy/provision',200,'POST',token:$bo)['data']['id'];
     ensure(http('/apibo/contents/definitions/gdpr.privacy_policy/provision',200,'POST',token:$bo)['data']['id']===$id,'Provision not idempotent.');
     $base='/apibo/contents/'.$id;
+    $detail=http($base,200,token:$bo)['data'];
+    ensure($detail['revision']===false,'Provision must default to ordinary mode.');
+    // Historical attachment retention is an official-version contract (ADR 0004).
+    $mode=http($base.'/revision-mode',200,'PUT',[
+        'revision'=>true,'revision_generation'=>$detail['revision_generation'],
+    ],$bo)['data'];
+    ensure($mode['revision']===true,'Explicit versioning activation failed.');
     http($base.'/locales',201,'POST',['locale'=>'en','slug'=>'qualification-privacy'],$bo);
     $file=$backend.'/var/qualification-attachment.txt';
     file_put_contents($file,'Editorial attachment fixture.');

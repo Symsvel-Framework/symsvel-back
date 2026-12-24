@@ -185,3 +185,9 @@ EN: stable backport explicitly retains Tooling `^1.6` / `v1.6.0` and internal re
 FR : Back nécessite Tooling `^1.7` ; le verrou doit être régénéré par Composer après publication de Tooling v1.7.0. Conserver les mises à jour de sécurité Symfony 8.1.15 et Twig 3.32.1. Validation stricte, audits et CI obligatoires avant fusion. Les fixtures d'assemblage éditorial épinglent les candidats dev qualifiés au 22 décembre.
 
 EN: Back requires Tooling `^1.7`; regenerate the lock through Composer once Tooling v1.7.0 is published. Retain the Symfony 8.1.15 and Twig 3.32.1 security updates. Strict validation, audits and CI are required before merge. Editorial assembly fixtures pin the qualified December 22 dev candidates.
+
+### Qualification des révisions historiques / Historical revision qualification
+
+FR : conformément à l'ADR Contents 0004, le scénario éditorial assemblé vérifie que le contenu provisionné est ordinaire par défaut, puis active explicitement le versionnement avant la première publication. La vérification HTTP de la pièce jointe historique et de la révocation de son ancienne URL publique reste obligatoire dans les variantes BO seul et tous composants. Les révisions techniques ordinaires remplacées ne constituent pas un historique officiel.
+
+EN: following Contents ADR 0004, the assembled editorial scenario checks that provisioned content defaults to ordinary mode, then explicitly enables versioning before its first publication. HTTP checks of the historical attachment and revocation of its former public URL remain mandatory in both BO-only and all-component variants. Superseded ordinary technical revisions are not official history.
