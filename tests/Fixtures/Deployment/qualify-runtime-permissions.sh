@@ -34,17 +34,19 @@ trap cleanup EXIT
 chmod 0755 "$workspace"
 mkdir "$target"
 git -C "$root" archive HEAD | tar -x -C "$target"
-# Use precisely the dependencies already resolved by the dev integration job.
+# Use precisely the dependencies already installed by the calling CI job.
 # Dereference the CI path repository so the second account needs no access to
 # the runner's checkout or home. No credentials or application data are copied.
 cp "$root/composer.json" "$root/composer.lock" "$target/"
 # Composer initializes configured path repositories even for run-script.
-# Preserve the relative repository URL and its exact checked-out sources,
-# without copying Git metadata, checkout credentials or resolving dependencies.
-test -f "$root/.symtooling-ci/composer.json"
-mkdir "$target/.symtooling-ci"
-git -C "$root/.symtooling-ci" archive HEAD | tar -x -C "$target/.symtooling-ci"
-cmp "$root/.symtooling-ci/composer.json" "$target/.symtooling-ci/composer.json"
+# Preserve the exact dev checkout only if the manifest uses that repository.
+# Stable qualification uses the installed tagged package from composer.lock.
+if "$php" -r '$manifest = json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR); foreach ($manifest["repositories"] ?? [] as $repository) { if (is_array($repository) && ($repository["type"] ?? null) === "path" && ($repository["url"] ?? null) === "./.symtooling-ci") { exit(0); } } exit(1);' "$root/composer.json"; then
+    test -f "$root/.symtooling-ci/composer.json"
+    mkdir "$target/.symtooling-ci"
+    git -C "$root/.symtooling-ci" archive HEAD | tar -x -C "$target/.symtooling-ci"
+    cmp "$root/.symtooling-ci/composer.json" "$target/.symtooling-ci/composer.json"
+fi
 rsync -aL "$root/vendor/" "$target/vendor/"
 cd "$target"
 export APP_ENV="$environment" APP_DEBUG=0 APP_SECRET=symsvel-runtime-fixture-only
