@@ -40,8 +40,12 @@ jobs:
           set -euo pipefail
           export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
           cp composer.lock "$RUNNER_TEMP/previous-composer.lock"
+          cp composer.json "$RUNNER_TEMP/previous-composer.json"
+          composer config bump-after-update false
           composer update symsvel-framework/tooling:1.7.1 --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
+          cp "$RUNNER_TEMP/previous-composer.json" composer.json
           git diff --exit-code -- composer.json
+          composer validate --strict --no-check-publish
           php <<'PHP'
           <?php
           $before = json_decode(file_get_contents(getenv('RUNNER_TEMP').'/previous-composer.lock'), true, 512, JSON_THROW_ON_ERROR);
