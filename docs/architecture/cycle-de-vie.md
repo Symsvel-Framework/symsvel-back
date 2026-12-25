@@ -99,3 +99,13 @@ Les URL `dist` des deux packages dans le lock doivent cibler les dépôts GitHub
 `Symsvel-Framework/symsvel-core` et `Symsvel-Framework/symsvel-tooling`
 (et non les noms abrégés des packages Composer). Le test vérifie le chemin
 intégral des archives pour détecter cette erreur avant une publication.
+
+## Sélection initiale du compte HTTP / Initial HTTP account selection
+
+FR : avant le précache, un adaptateur de l'événement Composer transmet les entrées/sorties natives à Tooling, uniquement en terminal interactif. Tooling identifie le contexte initial Linux, demande une confirmation explicite du compte PHP et réutilise la préparation des ACL existante. Le mode non interactif, le compte explicite, les racines déjà provisionnées par la CLI ou l'hébergeur, le Setup existant et les anciens Tooling ne déclenchent aucune question. L'ordre précache → auto-scripts → synchronisation reste inchangé.
+
+EN: before precache, a Composer event adapter passes native IO to Tooling only in an interactive terminal. Tooling checks the initial Linux context, requires explicit PHP account confirmation, and reuses the existing ACL preparation. Noninteractive mode, an explicit account, roots already provisioned by CLI or host, existing Setup and older Tooling never prompt. The precache → auto-scripts → synchronization ordering is unchanged.
+
+FR : pour le correctif stable Back v1.6.1, le verrou est régénéré avec Composer depuis le catalogue publié ; seul Tooling passe à v1.7.1, sans modifier les contraintes du manifeste stable ni les autres packages. Le test du verrou exige cette version minimale. La CI des PR vers main et de main qualifie les ACL physiques et le dialogue sur PTY avec les dépendances installées directement depuis ce verrou, sans substitution par un dépôt path. La qualification dev conserve son checkout isolé. Le CT sur l'hébergement réel reste distinct.
+
+EN: for the Back v1.6.1 stable hotfix, Composer regenerates the lock from the published catalogue; only Tooling moves to v1.7.1, without changing stable manifest constraints or other packages. The lock test enforces this minimum. CI for PRs targeting main and main itself qualifies physical ACLs and the PTY dialog using dependencies installed directly from the lock, without path repository substitution. Dev qualification retains its isolated checkout. Real-host crash testing remains a separate gate.
