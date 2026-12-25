@@ -16,6 +16,64 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  regenerate-stable-hotfix-lock:
+    # Temporary: generate the lock with real Composer; never commit from CI.
+    if: github.event_name == 'pull_request' && github.base_ref == 'main' && github.head_ref == 'hotfix/production-http-account-selection'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ctype, iconv, intl, pdo_sqlite, sodium
+          coverage: none
+          tools: composer:v2
+      - name: Resolve only Tooling v1.7.1 with the unchanged stable manifest
+        env:
+          SYMSVEL_READ_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export COMPOSER_AUTH="$(php -r 'echo json_encode(["github-oauth" => ["github.com" => getenv("SYMSVEL_READ_TOKEN")]], JSON_THROW_ON_ERROR);')"
+          cp composer.lock "$RUNNER_TEMP/previous-composer.lock"
+          composer update symsvel-framework/tooling:1.7.1 --no-install --no-scripts --no-plugins --no-interaction --no-progress --prefer-dist
+          git diff --exit-code -- composer.json
+          php <<'PHP'
+          <?php
+          $before = json_decode(file_get_contents(getenv('RUNNER_TEMP').'/previous-composer.lock'), true, 512, JSON_THROW_ON_ERROR);
+          $after = json_decode(file_get_contents('composer.lock'), true, 512, JSON_THROW_ON_ERROR);
+          $found = false;
+          foreach (['packages', 'packages-dev'] as $scope) {
+              $withoutTooling = static fn (array $packages) => array_values(array_filter($packages, static fn (array $package) => $package['name'] !== 'symsvel-framework/tooling'));
+              if ($withoutTooling($before[$scope]) !== $withoutTooling($after[$scope])) {
+                  throw new RuntimeException('Unexpected change to another locked dependency.');
+              }
+              foreach ($after[$scope] as $package) {
+                  if ($package['name'] !== 'symsvel-framework/tooling') { continue; }
+                  if (ltrim($package['version'], 'v') !== '1.7.1'
+                      || $package['source']['reference'] !== '53bd7910ebaf6c02efb56428d25b374578cdba90'
+                      || $package['dist']['reference'] !== '53bd7910ebaf6c02efb56428d25b374578cdba90') {
+                      throw new RuntimeException('Unexpected stable Tooling version or reference.');
+                  }
+                  $found = true;
+              }
+          }
+          if (!$found) { throw new RuntimeException('Tooling missing from lock.'); }
+          PHP
+          composer audit --locked
+          git diff --no-color -- composer.lock
+          sha256sum composer.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stable-tooling-1.7.1-lock
+          path: composer.lock
+          if-no-files-found: error
+          retention-days: 1
+
   test:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
