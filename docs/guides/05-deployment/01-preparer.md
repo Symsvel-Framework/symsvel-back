@@ -28,7 +28,7 @@ Ces origines peuvent pointer vers des hébergeurs différents. Les liens et CORS
 
 ## 3. Préparer la livraison des interfaces
 
-Le wizard de production actuel déclenche les workflows deploy.yml des dépôts d'interface renseignés sur main. Préparez ces workflows avant de lancer le Setup. Ils doivent accepter workflow_dispatch, compiler avec PUBLIC_API_URL et publier les fichiers sur leur hébergement.
+Le wizard de production actuel déclenche les workflows deploy.yml des dépôts d'interface renseignés sur main. Préparez ces workflows avant de lancer le Setup. Ils doivent accepter workflow_dispatch, compiler avec `vars.PUBLIC_API_URL` et publier vers `vars.DEPLOY_PATH` sur leur hébergement. Le Setup renseigne ces variables avant le déclenchement ; préparez les répertoires dédiés et les secrets SSH à l'avance.
 
 [Continuer : installer le backend](02-setup-production.md).
 
