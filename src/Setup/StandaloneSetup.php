@@ -171,6 +171,7 @@ final class StandaloneSetup
         }
         $origins = (new ProjectUrlMapping())->normalize($submitted, $production);
         $repos = [];
+        $deploymentPaths = [];
         $setupConfig = new ProductionSetupConfig();
         if ($production) {
             foreach (['bo', 'app', 'front'] as $scope) {
@@ -180,6 +181,19 @@ final class StandaloneSetup
             if ($repos['bo'] === '') {
                 throw new SetupFormError('repository_required', ['repo_bo']);
             }
+            $separate = $value('separate_interfaces', '0');
+            if (!in_array($separate, ['0', '1'], true)) {
+                throw new SetupFormError('invalid_value', ['separate_interfaces']);
+            }
+            $paths = [];
+            if ($separate === '1') {
+                foreach ($repos as $scope => $repository) {
+                    if ($repository !== '') {
+                        $paths[$scope] = $value('deploy_path_'.$scope);
+                    }
+                }
+            }
+            $deploymentPaths = $setupConfig->deploymentPaths($backend, $repos, $paths, $separate === '1');
         }
         $driver = $value('db_driver', 'postgresql');
         try {
@@ -203,7 +217,7 @@ final class StandaloneSetup
             self::prepareProductionChannel($backend);
             (new ProductionEnvironmentWriter())->write($backend, $databaseUrl, $domain, $origins, $name, $storage);
             $metadata->save($workspace, $name, $domain);
-            $setupConfig->save($workspace, $repos);
+            $setupConfig->save($workspace, $repos, $deploymentPaths);
             (new SetupState())->transition($workspace, SetupState::PENDING, SetupState::RUNNING);
             self::redirect('/prod_settings/admin');
         }
@@ -302,12 +316,18 @@ final class StandaloneSetup
                 throw new \RuntimeException('Initialisation de la base encore nécessaire.');
             }
             // Validate user input before migrations, imports and account creation.
-            $repositories = (new ProductionSetupConfig())->read($workspace) ?? [];
+            $setupConfig = new ProductionSetupConfig();
+            $repositories = $setupConfig->read($workspace) ?? [];
+            $deploymentPaths = $setupConfig->readDeploymentPaths($workspace);
             $configured = array_filter($repositories, static fn (string $url): bool => $url !== '');
             $token = trim(SetupForm::submitted($_POST, 'github_token'));
             if ($configured !== [] && $token === '') {
                 throw new SetupFormError('github_token', ['github_token']);
             }
+            if ($configured !== [] && array_diff_key($configured, $deploymentPaths) !== []) {
+                throw new \RuntimeException('Interface CD: confirmed deployment paths missing. Complete phase 1 with the current Setup before dispatching.');
+            }
+            $setupConfig->deploymentPaths($backend, $repositories, $deploymentPaths, true);
             if ($action === 'doctrine') {
                 self::validateAdministrator();
             }
@@ -330,7 +350,10 @@ final class StandaloneSetup
                 self::provision($backend);
             }
             self::command($backend, ['symsvel:admins:bootstrap:verify', '--no-interaction'], null, 'Administrator verification');
-            $messages = (new ProductionCdDispatcher())->dispatchRequired($repositories, $token);
+            $cd = new ProductionBackendCdConfiguration();
+            $backendMessage = $cd->configure($backend, $token);
+            $interfaceMessages = $cd->configureInterfaces($backend, $repositories, $deploymentPaths, $token);
+            $messages = [$backendMessage, ...$interfaceMessages, ...(new ProductionCdDispatcher())->dispatchRequired($repositories, $token)];
             (new SetupState())->transition($workspace, SetupState::DATABASE_READY, SetupState::COMPLETED);
             @unlink($workspace.'/.symsvel/setup-error.log');
             // Remove the native setup code only from this deployed production checkout.
@@ -516,9 +539,27 @@ final class StandaloneSetup
             .'</div></fieldset>';
         if ($production) {
             $body .= '<fieldset><legend>Dépôts GitHub du projet</legend>';
-            $suggested = (new ProductionSetupConfig())->suggestions($backend);
+            $config = new ProductionSetupConfig();
+            $suggested = $config->suggestions($backend);
             foreach (['bo' => 'Back-office', 'app' => 'Application', 'front' => 'Front public'] as $scope => $label) {
                 $body .= $input($label, 'repo_'.$scope, (string) $suggested[$scope], $scope === 'bo', 'url');
+            }
+            $body .= '</fieldset><fieldset><legend>Publication des interfaces Svelte</legend>';
+            $separate = SetupForm::displayValue($values, 'separate_interfaces', '0') === '1';
+            $defaults = $config->suggestedDeploymentPaths($backend);
+            $body .= '<label><input type="checkbox" id="separate_interfaces" name="separate_interfaces" value="1"'
+                .($separate ? ' checked' : '').self::errorAttributes('separate_interfaces', $error).'> '
+                .'Les interfaces Svelte sont hébergées sur un espace différent du backend</label>'
+                .self::fieldNotice('separate_interfaces', $error)
+                .'<p>Chaque répertoire doit être dédié aux fichiers statiques : le CD supprime les fichiers obsolètes. Vérifiez les chemins avant de continuer.</p>';
+            foreach (['bo' => 'Back-office', 'app' => 'Application', 'front' => 'Front public'] as $scope => $label) {
+                $active = trim(SetupForm::displayValue($values, 'repo_'.$scope, $suggested[$scope])) !== '';
+                $body .= '<div data-deploy-scope="'.$scope.'"'.($active ? '' : ' hidden').'>'
+                    .'<p data-default-path'.($separate ? ' hidden' : '').'>'.self::esc($label.' : '.$defaults[$scope]).'</p>'
+                    .'<div data-custom-path'.($separate ? '' : ' hidden').'>'
+                    .$input($label.' — chemin absolu de publication', 'deploy_path_'.$scope, $defaults[$scope], true, 'text',
+                        $separate && $active ? '' : ' disabled')
+                    .'</div></div>';
             }
             $body .= '</fieldset>';
         }
@@ -536,7 +577,13 @@ final class StandaloneSetup
             .'document.querySelectorAll("#server_fields input").forEach(i=>i.disabled=sqlite);'
             .'document.querySelectorAll("#sqlite_fields input").forEach(i=>i.disabled=!sqlite);'
             .'if(resetPort)ports.value=driver.value==="postgresql"?"5432":"3306"}'
-            .'driver.addEventListener("change",()=>db(true));db(false)})();</script>';
+            .'driver.addEventListener("change",()=>db(true));db(false);'
+            .'const separate=document.getElementById("separate_interfaces");if(separate){const rows=document.querySelectorAll("[data-deploy-scope]");'
+            .'function deployment(){rows.forEach(row=>{const repo=document.getElementById("repo_"+row.dataset.deployScope),active=repo.value.trim()!=="";'
+            .'row.hidden=!active;row.querySelector("[data-default-path]").hidden=separate.checked;'
+            .'row.querySelector("[data-custom-path]").hidden=!separate.checked;row.querySelector("input").disabled=!active||!separate.checked})}'
+            .'separate.addEventListener("change",deployment);rows.forEach(row=>document.getElementById("repo_"+row.dataset.deployScope).addEventListener("input",deployment));deployment()}'
+            .'})();</script>';
         self::page('Installation SymSvel', $body, $error === null ? 200 : 422);
     }
 
@@ -573,15 +620,15 @@ final class StandaloneSetup
         if ($production) {
             $body .= '<div id="dump_fields" hidden><label for="dump_sql">Dump SQL texte</label><input id="dump_sql" type="file" name="dump_sql" accept=".sql" disabled'.self::errorAttributes('dump_sql', $primaryError).'>'.self::fieldNotice('dump_sql', $primaryError).'</div>'
                 .'<fieldset><legend>CD GitHub</legend>'
-                .$input('PAT temporaire Actions:write (non conservé)', 'github_token', '', false, 'password')
-                .'<p>Les CD deploy.yml des dépôts BO, App et Front seront déclenchées sur main.</p></fieldset>';
+                .$input('PAT temporaire Variables:write (Back et interfaces) et Actions:write (interfaces), non conservé', 'github_token', '', false, 'password')
+                .'<p>Les variables CD du dépôt Back seront configurées automatiquement ; les CD deploy.yml des dépôts BO, App et Front seront déclenchées sur main. Sans PAT et sans interface configurée, configurez le CD Back manuellement.</p></fieldset>';
         }
         $body .= '<button type="submit">Finaliser</button></form>';
         if ($status === SetupState::DATABASE_READY) {
             $body .= '<form method="post" novalidate><input type="hidden" name="_token" value="'.$csrf.'">'
                 .'<input type="hidden" name="setup_action" value="complete">';
             if ($production) {
-                $body .= self::input('PAT Actions:write pour relancer les CD', 'github_token', '', false, 'password', '', [], $action === 'complete' ? $error : null, 'complete_github_token');
+                $body .= self::input('PAT Variables:write (Back et interfaces) et Actions:write (interfaces) pour reprendre', 'github_token', '', false, 'password', '', [], $action === 'complete' ? $error : null, 'complete_github_token');
             }
             $body .= '<button type="submit">Reprendre la finalisation sans réinitialiser la base</button></form>';
         }
@@ -693,7 +740,7 @@ HTML;
             .'<style>body{font:16px system-ui;background:#f7f8fa;color:#1e2831;margin:0;padding:2rem}'
             .'main{max-width:46rem;margin:0 auto;background:#fff;border-radius:14px;padding:2rem;box-shadow:0 1px 10px #0001}'
             .'h1{margin-top:0}fieldset{border:1px solid #ccd5dc;border-radius:8px;margin:1.5rem 0;padding:1rem}'
-            .'label{display:block;margin-top:1rem}input:not([type=radio]):not([type=file]),select{display:block;box-sizing:border-box;width:100%;padding:.65rem;margin-top:.3rem}'
+            .'label{display:block;margin-top:1rem}input:not([type=radio]):not([type=checkbox]):not([type=file]),select{display:block;box-sizing:border-box;width:100%;padding:.65rem;margin-top:.3rem}'
             .'button{background:#225c99;color:white;border:0;border-radius:6px;padding:.8rem 1.3rem;cursor:pointer}'
             .'.password-feedback{font-size:.875rem;margin-top:.75rem}.password-feedback ul{list-style:none;padding:0;margin:.5rem 0}.password-feedback li{color:#b42318;margin:.3rem 0}.password-feedback li.met{color:#16734a}.rule-mark{display:inline-block;width:1.3em}.password-strength{display:flex;gap:.3rem}.password-strength span{height:.4rem;flex:1;background:#dbe2e7;border-radius:.2rem}.password-strength[data-score="1"] .filled{background:#b42318}.password-strength[data-score="2"] .filled{background:#a15c00}.password-strength[data-score="3"] .filled{background:#527c35}.password-strength[data-score="4"] .filled{background:#16734a}'
             .'.form-errors{border:1px solid #b42318;border-radius:8px;background:#fff2f0;padding:1rem;margin:1rem 0;color:#8f2018}.form-errors p{margin:.5rem 0 0}.field-error{font-size:.875rem;color:#b42318;margin:.35rem 0}[aria-invalid="true"]{border:2px solid #b42318;background:#fff7f6}'
