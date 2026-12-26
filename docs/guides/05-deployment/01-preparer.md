@@ -34,9 +34,9 @@ Le wizard de production actuel déclenche les workflows deploy.yml des dépôts 
 
 ## 4. Préparer la CD initiale du backend / Prepare initial backend CD
 
-FR : le squelette livre `.github/workflows/deploy.yml.stub` et `.github/scripts/deploy-backend.sh`. Pour une installation SSH sur un backend vierge, adaptez `DEPLOY_PATH`, configurez les cinq secrets SSH (voir le guide de livraison), renommez le stub en `deploy.yml` et poussez sur `main`. Déclenchez ce workflow manuellement **avant** le Setup. Le serveur doit disposer de Git, PHP, Composer, d'une clé de lecture du dépôt GitHub et d'un `known_hosts` vérifié pour GitHub. Le Setup continue à déclencher uniquement les interfaces.
+FR : le squelette livre `.github/workflows/deploy.yml.stub` et `.github/scripts/deploy-backend.sh`. Pour une installation SSH sur un backend vierge, renseignez la variable GitHub Actions `DEPLOY_PATH` (et `RUNTIME_USER` si le compte PHP diffère du compte SSH), configurez les cinq secrets SSH (voir le guide de livraison), renommez le stub en `deploy.yml` et poussez sur `main`. Déclenchez ce workflow manuellement **avant** le Setup. Le serveur doit disposer de Git, PHP, Composer, d'une clé de lecture du dépôt GitHub et d'un `known_hosts` vérifié pour GitHub. Le Setup continue à déclencher uniquement les interfaces.
 
-EN: the skeleton ships an inactive backend deployment stub and SSH installation script. Configure the target path and the five SSH secrets, activate the stub as `deploy.yml` on `main`, and dispatch it manually before Setup. The server requires Git, PHP, Composer, read access to the project repository and a verified GitHub host key. Setup continues to dispatch only the interfaces.
+EN: the skeleton ships an inactive backend deployment stub and SSH installation script. Set the GitHub Actions variable DEPLOY_PATH (and RUNTIME_USER for a distinct PHP account) and the five SSH secrets, activate the stub as `deploy.yml` on `main`, and dispatch it manually before Setup. The server requires Git, PHP, Composer, read access to the project repository and a verified GitHub host key. Setup continues to dispatch only the interfaces.
 
 ## Livraison incrémentale / Incremental delivery
 

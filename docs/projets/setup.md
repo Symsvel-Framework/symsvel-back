@@ -57,8 +57,8 @@ Les URL des dépôts BO (obligatoire), App et Front sont stockées dans
 
 En phase 2, le choix est migrations Doctrine et premier administrateur,
 ou import d'un dump SQL texte contenant un administrateur existant.
-Un PAT fine-grained Actions:write déclenche ensuite les trois CD
-deploy.yml du projet, sur main.
+Un PAT fine-grained Variables:write sur Back configure les variables CD, puis
+Actions:write sur les interfaces permet de déclencher leurs CD deploy.yml sur main.
 
 Si GitHub refuse une demande de CD, le Setup n'est pas clos et la
 finalisation peut être reprise avec un nouveau PAT, sans réinitialiser
@@ -259,3 +259,7 @@ EN: with compatible Back and Tooling, a fresh clone prepares `var/cache` and `va
 FR — Le Wizard local tourne sous PHP CLI. Le compte affiché est celui choisi pour le stockage. Si Apache et PHP-FPM utilisent des UID distincts, saisir le compte PHP réel du vhost à l’invite de la CLI ou définir SYMSVEL_HTTP_USER pour cette commande uniquement. Avec mod_php, choisir le compte des processus enfants Apache. Avec FastCGI, choisir celui du pool PHP du projet. Le Wizard vérifie le nom transmis par la CLI, l’UID qualifié et les propriétaires des quatre répertoires à chaque étape, reprise comprise. Il ne sonde pas le vhost externe. En cas d’écart, interrompre le Setup et vérifier le volume avant toute reprise. Changer la variable seule ne transfère aucun fichier.
 
 EN — The local wizard runs under PHP CLI and displays the account selected for storage. When Apache and PHP-FPM have distinct UIDs, enter the actual virtual host PHP account at the CLI prompt or set SYMSVEL_HTTP_USER for this command only. For mod_php choose the Apache worker account. For FastCGI choose the project PHP pool account. The wizard checks the CLI-supplied name, qualified UID and ownership of all four directories at each stage, including resumption. It does not probe the external virtual host. If they differ, stop Setup and inspect the volume before resuming. Changing the variable alone does not transfer files.
+
+FR : lors de la finalisation de production, le PAT temporaire Variables:write sur le dépôt Back permet de créer les trois variables CD (DEPLOY_PATH canonique, HEALTH_URL dérivée de l’origine Back, RUNTIME_USER issu de l’UID PHP courant non root). Le dépôt cible est uniquement le remote origin GitHub du checkout déployé. Les valeurs existantes identiques sont acceptées ; tout conflit impose une correction explicite dans GitHub. Les erreurs ne divulguent ni PAT ni réponse API ; la reprise après initialisation BDD reste possible, sans nouvelle migration. Aucun déclenchement Back, activation de CD automatique ou modification des secrets SSH.
+
+EN: production finalization uses temporary Variables:write on Back to publish the three CD variables derived from canonical checkout, configured HTTPS Back origin and actual non-root PHP UID. Only the deployed checkout’s GitHub origin is targeted; identical existing values are accepted, conflicting ones require explicit correction in GitHub. API errors never disclose PAT or response bodies; finalization can resume without resetting the DB. No Back dispatch, auto-CD enablement or SSH secret changes.
