@@ -330,7 +330,8 @@ final class StandaloneSetup
                 self::provision($backend);
             }
             self::command($backend, ['symsvel:admins:bootstrap:verify', '--no-interaction'], null, 'Administrator verification');
-            $messages = (new ProductionCdDispatcher())->dispatchRequired($repositories, $token);
+            $backendMessage = (new ProductionBackendCdConfiguration())->configure($backend, $token);
+            $messages = [$backendMessage, ...(new ProductionCdDispatcher())->dispatchRequired($repositories, $token)];
             (new SetupState())->transition($workspace, SetupState::DATABASE_READY, SetupState::COMPLETED);
             @unlink($workspace.'/.symsvel/setup-error.log');
             // Remove the native setup code only from this deployed production checkout.
@@ -573,15 +574,15 @@ final class StandaloneSetup
         if ($production) {
             $body .= '<div id="dump_fields" hidden><label for="dump_sql">Dump SQL texte</label><input id="dump_sql" type="file" name="dump_sql" accept=".sql" disabled'.self::errorAttributes('dump_sql', $primaryError).'>'.self::fieldNotice('dump_sql', $primaryError).'</div>'
                 .'<fieldset><legend>CD GitHub</legend>'
-                .$input('PAT temporaire Actions:write (non conservé)', 'github_token', '', false, 'password')
-                .'<p>Les CD deploy.yml des dépôts BO, App et Front seront déclenchées sur main.</p></fieldset>';
+                .$input('PAT temporaire Variables:write (Back) et Actions:write (interfaces), non conservé', 'github_token', '', false, 'password')
+                .'<p>Les variables CD du dépôt Back seront configurées automatiquement ; les CD deploy.yml des dépôts BO, App et Front seront déclenchées sur main. Sans PAT et sans interface configurée, configurez le CD Back manuellement.</p></fieldset>';
         }
         $body .= '<button type="submit">Finaliser</button></form>';
         if ($status === SetupState::DATABASE_READY) {
             $body .= '<form method="post" novalidate><input type="hidden" name="_token" value="'.$csrf.'">'
                 .'<input type="hidden" name="setup_action" value="complete">';
             if ($production) {
-                $body .= self::input('PAT Actions:write pour relancer les CD', 'github_token', '', false, 'password', '', [], $action === 'complete' ? $error : null, 'complete_github_token');
+                $body .= self::input('PAT Variables:write (Back) et Actions:write (interfaces) pour reprendre', 'github_token', '', false, 'password', '', [], $action === 'complete' ? $error : null, 'complete_github_token');
             }
             $body .= '<button type="submit">Reprendre la finalisation sans réinitialiser la base</button></form>';
         }
