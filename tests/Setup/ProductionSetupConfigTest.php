@@ -28,7 +28,7 @@ final class ProductionSetupConfigTest extends TestCase
         }
     }
 
-    public function testStoresOnlyRepositoryUrlsAndNeverCredentials(): void
+    public function testStoresRepositoryUrlsAndDeploymentPathsWithoutCredentials(): void
     {
         $root = sys_get_temp_dir().'/symsvel-production-'.bin2hex(random_bytes(6));
         mkdir($root);
@@ -40,7 +40,8 @@ final class ProductionSetupConfigTest extends TestCase
                 'bo' => 'https://github.com/kevin-lebug/monProjetBo.git',
                 'app' => '',
                 'front' => 'https://github.com/kevin-lebug/monProjetFront',
-            ]);
+            ], ['bo' => '/srv/project/bo', 'front' => '/srv/project/front']);
+            self::assertSame(['bo' => '/srv/project/bo', 'front' => '/srv/project/front'], $config->readDeploymentPaths($root));
             self::assertSame([
                 'bo' => 'https://github.com/kevin-lebug/monProjetBo',
                 'app' => '',
@@ -66,4 +67,35 @@ final class ProductionSetupConfigTest extends TestCase
             }
         }
     }
+
+    public function testSelectsOnlyConfiguredInterfacesAndRejectsUnsafeTargets(): void
+    {
+        $config = new ProductionSetupConfig();
+        $root = realpath(sys_get_temp_dir());
+        if (DIRECTORY_SEPARATOR === '\\' || preg_match('~^/[A-Za-z0-9._/-]+$~D', $root) !== 1) {
+            self::markTestSkipped('POSIX deployment paths required.');
+        }
+        $workspace = $root.'/symsvel-paths-'.bin2hex(random_bytes(6));
+        $backend = $workspace.'/backend';
+        mkdir($backend, 0700, true);
+        $repos = ['bo' => 'https://github.com/acme/bo', 'app' => '', 'front' => 'https://github.com/acme/front'];
+        try {
+            self::assertSame(['bo' => $workspace.'/bo', 'front' => $workspace.'/front'],
+                $config->deploymentPaths($backend, $repos, ['bo' => '/ignored'], false));
+            self::assertSame(['bo' => '/srv/web/bo', 'front' => '/home/web/front'],
+                $config->deploymentPaths($backend, $repos, ['bo' => '/srv/web/bo/', 'app' => '/ignored', 'front' => '/home/web/front'], true));
+            foreach (['', '/', '/var/www/example/bo', '/srv/../bo', '/srv//bo', $workspace, $backend.'/public', $workspace.'/storage/public', $workspace.'/.symsvel', '/home/web/front/nested'] as $bad) {
+                try {
+                    $config->deploymentPaths($backend, $repos, ['bo' => $bad, 'front' => '/home/web/front'], true);
+                    self::fail('Unsafe deployment path accepted: '.$bad);
+                } catch (\App\Setup\SetupFormError) {
+                    self::assertTrue(true);
+                }
+            }
+        } finally {
+            rmdir($backend);
+            rmdir($workspace);
+        }
+    }
+
 }

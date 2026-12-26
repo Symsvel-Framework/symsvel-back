@@ -53,12 +53,12 @@ avec HTTPS obligatoire pour toutes les origines renseignées.
 Le Setup enregistre backend/.env.local et secrets/.env avec APP_ENV=prod,
 APP_DEBUG=0, un APP_SECRET aléatoire, DATABASE_URL et les origines.
 Les URL des dépôts BO (obligatoire), App et Front sont stockées dans
-.symsvel/production.json, sans le PAT GitHub.
+.symsvel/production.json, avec les chemins de publication confirmés, sans le PAT GitHub.
 
 En phase 2, le choix est migrations Doctrine et premier administrateur,
 ou import d'un dump SQL texte contenant un administrateur existant.
-Un PAT fine-grained Variables:write sur Back configure les variables CD, puis
-Actions:write sur les interfaces permet de déclencher leurs CD deploy.yml sur main.
+Un PAT fine-grained Variables:write sur Back et les interfaces configure les variables CD, y compris PUBLIC_API_URL et DEPLOY_PATH pour les interfaces, puis
+Actions:write sur les interfaces permet de déclencher leurs CD deploy.yml sur main. Les chemins sont proposés à côté du backend ou saisis explicitement selon la case d’hébergement distinct. Les chemins doivent être dédiés et ne pas se recouvrir. Une valeur GitHub existante différente bloque le déclenchement sans écrasement.
 
 Si GitHub refuse une demande de CD, le Setup n'est pas clos et la
 finalisation peut être reprise avec un nouveau PAT, sans réinitialiser

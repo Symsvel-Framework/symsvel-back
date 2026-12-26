@@ -107,4 +107,31 @@ final class ProductionBackendCdConfigurationTest extends TestCase
             self::assertStringNotContainsString('private response body', $error->getMessage());
         }
     }
+
+    public function testInterfaceVariablesArePublishedBeforeDispatchAndDoNotOverwrite(): void
+    {
+        $values = ['PUBLIC_API_URL' => 'https://api.project.test', 'DEPLOY_PATH' => '/srv/project/bo'];
+        $requests = [];
+        $client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$requests): MockResponse {
+            $requests[] = [$method, $url, $options];
+            return new MockResponse('', ['http_code' => $method === 'GET' ? 404 : 201]);
+        });
+        (new ProductionBackendCdConfiguration($client))->publish(['acme', 'bo'], $values, 'temporary-pat');
+        self::assertSame(['GET', 'GET', 'POST', 'POST'], array_column($requests, 0));
+        self::assertSame('https://api.github.com/repos/acme/bo/actions/variables/PUBLIC_API_URL', $requests[0][1]);
+        self::assertSame(['name' => 'DEPLOY_PATH', 'value' => $values['DEPLOY_PATH']], json_decode($requests[3][2]['body'], true, 512, JSON_THROW_ON_ERROR));
+
+        $client = new MockHttpClient([
+            new MockResponse('', ['http_code' => 404]),
+            new MockResponse('{"value":"/srv/other/bo"}', ['http_code' => 200]),
+        ]);
+        try {
+            (new ProductionBackendCdConfiguration($client))->publish(['acme', 'bo'], $values, 'temporary-pat');
+            self::fail('Existing interface target overwritten.');
+        } catch (\RuntimeException $error) {
+            self::assertStringContainsString('existing variable DEPLOY_PATH differs', $error->getMessage());
+            self::assertSame(2, $client->getRequestsCount());
+        }
+    }
+
 }

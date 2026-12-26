@@ -35,6 +35,7 @@ final class SetupFormValidationTest extends TestCase
         if (str_starts_with($path, '/prod_settings')) {
             file_put_contents($this->root.'/.symsvel/production.json', json_encode([
                 'schema' => 1, 'repositories' => ['bo' => 'https://github.com/example/bo', 'app' => '', 'front' => ''],
+                'deployment_paths' => ['bo' => '/srv/qualification/bo'],
             ], JSON_THROW_ON_ERROR));
             if ($status === 'pending') {
                 unlink($this->root.'/.symsvel/production.json');
