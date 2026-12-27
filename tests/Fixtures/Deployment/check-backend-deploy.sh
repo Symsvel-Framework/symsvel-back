@@ -11,6 +11,62 @@ else
     test -f "$root/.github/workflows/deploy.yml.stub" || test -f "$root/.github/workflows/deploy.yml"
 fi
 
+# Exercise the exact CI qualification shell block without GitHub or SSH.
+stub="$root/.github/workflows/deploy.yml.stub"
+[[ -f "$stub" ]] || stub="$root/.github/workflows/deploy.yml"
+grep -Fxq '  workflow_run:' "$stub"
+grep -Fxq '    workflows: [CI]' "$stub"
+grep -Fxq '    types: [completed]' "$stub"
+if grep -Fxq '  push:' "$stub"; then exit 1; fi
+grep -Fq "github.event.workflow_run.conclusion == 'success'" "$stub"
+grep -Fq "github.event.workflow_run.event == 'push'" "$stub"
+grep -Fq 'github.event.workflow_run.head_repository.full_name == github.repository' "$stub"
+grep -Fq 'ref: ${{ needs.qualify.outputs.sha }}' "$stub"
+gate_dir=$(mktemp -d)
+(
+    trap 'rm -rf -- "$gate_dir"' EXIT
+    awk '
+      /^      - name: Verify qualified main revision$/ { active=1; next }
+      active && /^        run: \|$/ { script=1; next }
+      script && /^          / { sub(/^          /, ""); print; next }
+      script { exit }
+    ' "$stub" > "$gate_dir/gate"
+    test -s "$gate_dir/gate"
+    bash -n "$gate_dir/gate"
+    cat > "$gate_dir/gh" <<'GH'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$2" in
+    */git/ref/heads/main) printf '%s\n' "$FIXTURE_MAIN" ;;
+    */actions/workflows/ci.yml/runs*) printf '%s\n' "$FIXTURE_CI" ;;
+    *) exit 99 ;;
+esac
+GH
+    chmod +x "$gate_dir/gh"
+    sha=0123456789012345678901234567890123456789
+    other=abcdef0123456789abcdef0123456789abcdef01
+    qualify() {
+        local expected=$1 event=$2 main=$3 ci=$4 actual=0
+        : > "$gate_dir/result"
+        env PATH="$gate_dir:$PATH" GITHUB_REPOSITORY=example/project GITHUB_EVENT_NAME="$event" \
+            GITHUB_OUTPUT="$gate_dir/result" DEPLOY_SHA="$sha" FIXTURE_MAIN="$main" FIXTURE_CI="$ci" \
+            bash "$gate_dir/gate" || actual=$?
+        [[ "$actual" == "$expected" ]]
+    }
+    qualify 0 workflow_run "$sha" success
+    grep -Fxq "sha=$sha" "$gate_dir/result"
+    qualify 0 workflow_run "$sha" failure
+    test ! -s "$gate_dir/result"
+    qualify 0 workflow_run "$sha" cancelled
+    test ! -s "$gate_dir/result"
+    qualify 0 workflow_run "$other" success
+    test ! -s "$gate_dir/result"
+    qualify 1 workflow_dispatch "$sha" ''
+    test ! -s "$gate_dir/result"
+    qualify 0 workflow_dispatch "$sha" success
+    grep -Fxq "sha=$sha" "$gate_dir/result"
+)
+
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1

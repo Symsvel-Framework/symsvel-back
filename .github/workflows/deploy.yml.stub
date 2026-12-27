@@ -1,8 +1,10 @@
 name: Deploy SymSvel Backend
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
     branches: [main]
+    types: [completed]
   workflow_dispatch:
     inputs:
       maintenance_confirmed:
@@ -13,20 +15,56 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: symsvel-backend-deployment
   cancel-in-progress: false
 
 jobs:
+  qualify:
+    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && vars.SYMSVEL_BACKEND_AUTO_DEPLOY == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.revision.outputs.sha }}
+    steps:
+      - name: Verify qualified main revision
+        id: revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_SHA" =~ ^[a-f0-9]{40}$ ]] || exit 1
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$current" != "$DEPLOY_SHA" ]]; then
+            echo "Deployment skipped: the qualified revision is no longer main."
+            exit 0
+          fi
+          conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&head_sha=$DEPLOY_SHA&per_page=1" --jq '.workflow_runs[0].conclusion // ""')
+          if [[ "$conclusion" != success ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+              echo "::error::The exact main revision must pass CI before manual delivery."
+              exit 1
+            fi
+            echo "Deployment skipped: the latest CI for this revision is not successful."
+            exit 0
+          fi
+          printf 'sha=%s\n' "$DEPLOY_SHA" >> "$GITHUB_OUTPUT"
+
   deploy:
-    if: ${{ github.event_name == 'workflow_dispatch' || vars.SYMSVEL_BACKEND_AUTO_DEPLOY == 'true' }}
+    needs: qualify
+    if: ${{ needs.qualify.outputs.sha != '' }}
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.qualify.outputs.sha }}
           persist-credentials: false
 
       - name: Deliver locked backend over SSH
@@ -40,6 +78,7 @@ jobs:
           RUNTIME_USER: ${{ vars.RUNTIME_USER }} # Qualified PHP account; authorize non-root PHP commands if distinct.
           HEALTH_URL: ${{ vars.HEALTH_URL || 'https://api.example.com/api/health' }} # Placeholder allowed only for initial clone.
           MAINTENANCE_CONFIRMED: ${{ inputs.maintenance_confirmed || false }}
+          DEPLOY_SHA: ${{ needs.qualify.outputs.sha }}
           DEPLOY_EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
@@ -52,12 +91,12 @@ jobs:
           [[ "$SSH_PORT" =~ ^[0-9]{1,5}$ ]] && (( 10#$SSH_PORT >= 1 && 10#$SSH_PORT <= 65535 )) || { echo "Invalid SSH_PORT"; exit 1; }
           [[ "$SSH_USER" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ && "$SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.:-]*$ ]] || { echo "Invalid SSH destination"; exit 1; }
           [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9._/-]+$ && "$DEPLOY_PATH" != /var/www/example/backend ]] || { echo "Configure DEPLOY_PATH"; exit 1; }
-          [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]] || { echo "Invalid project revision"; exit 1; }
+          [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$DEPLOY_SHA" =~ ^[a-f0-9]{40}$ ]] || { echo "Invalid project revision"; exit 1; }
 
           [[ "$RUNTIME_USER" == "" || "$RUNTIME_USER" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || { echo "Invalid runtime user"; exit 1; }
           [[ "$HEALTH_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?/api/health$ ]] || { echo "Invalid HEALTH_URL"; exit 1; }
           [[ "$MAINTENANCE_CONFIRMED" == true || "$MAINTENANCE_CONFIRMED" == false ]] || exit 1
-          if [[ "$DEPLOY_EVENT" == push ]]; then
+          if [[ "$DEPLOY_EVENT" == workflow_run ]]; then
             MAINTENANCE_CONFIRMED=auto
           fi
 
@@ -71,5 +110,5 @@ jobs:
             -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$RUNNER_TEMP/symsvel-ssh/known_hosts" -p "$SSH_PORT" \
             -- "$SSH_USER@$SSH_HOST" \
-            "bash -s -- '$DEPLOY_PATH' '$GITHUB_REPOSITORY' '$GITHUB_SHA' '$MAINTENANCE_CONFIRMED' '$RUNTIME_USER' '$HEALTH_URL'" \
+            "bash -s -- '$DEPLOY_PATH' '$GITHUB_REPOSITORY' '$DEPLOY_SHA' '$MAINTENANCE_CONFIRMED' '$RUNTIME_USER' '$HEALTH_URL'" \
             < .github/scripts/deploy-backend.sh
