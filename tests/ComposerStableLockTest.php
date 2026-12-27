@@ -24,16 +24,13 @@ final class ComposerStableLockTest extends TestCase
             JSON_THROW_ON_ERROR,
         );
 
-        // The uninstalled Back skeleton has no project metadata and retains
-        // its stable distribution contract. CLI-created projects own their channel.
+        // Project metadata is private and normally absent from a CI clone.
+        // Infer the channel from the root Core constraint when it is absent.
         $metadataPath = $root.'/.symsvel/project.json';
         $metadata = is_file($metadataPath)
             ? json_decode((string) file_get_contents($metadataPath), true, 512, JSON_THROW_ON_ERROR)
             : [];
-        $channel = $metadata['channel'] ?? 'stable';
-        self::assertContains($channel, ['stable', 'dev']);
-        self::assertSame($channel === 'dev' ? 'dev-dev' : '^1.3', $composer['require']['symsvel-framework/core']);
-        self::assertSame($channel === 'dev' ? 'dev-dev' : '^1.7', $composer['require-dev']['symsvel-framework/tooling']);
+        $channel = $this->assertNativeConstraints($composer, $metadata);
 
         // Equivalent to Composer\Package\Locker::getContentHash(), using
         // Composer's JsonFile::encode($relevantContent, 0) representation.
@@ -74,4 +71,38 @@ final class ComposerStableLockTest extends TestCase
             );
         }
     }
+    public function testBumpedStableAndDevProjectConstraintsWithoutPrivateMetadata(): void
+    {
+        $manifest = [
+            'require' => ['symsvel-framework/core' => '^1.4'],
+            'require-dev' => ['symsvel-framework/tooling' => '^1.7.2'],
+        ];
+        self::assertSame('stable', $this->assertNativeConstraints($manifest, []));
+        $manifest['require']['symsvel-framework/core'] = 'dev-dev';
+        $manifest['require-dev']['symsvel-framework/tooling'] = 'dev-dev';
+        self::assertSame('dev', $this->assertNativeConstraints($manifest, []));
+    }
+
+    private function assertNativeConstraints(array $composer, array $metadata): string
+    {
+        $core = $composer['require']['symsvel-framework/core'] ?? null;
+        $tooling = $composer['require-dev']['symsvel-framework/tooling'] ?? null;
+        self::assertIsString($core);
+        self::assertIsString($tooling);
+        $channel = $metadata['channel'] ?? ($core === 'dev-dev' ? 'dev' : 'stable');
+        self::assertContains($channel, ['stable', 'dev']);
+        if ($channel === 'dev') {
+            self::assertSame('dev-dev', $core);
+            self::assertSame('dev-dev', $tooling);
+        } else {
+            // Composer validates the actual constraint/lock pairing. Allow
+            // stable projects to bump their root requirements independently.
+            foreach ([$core, $tooling] as $constraint) {
+                self::assertNotSame('', trim($constraint));
+                self::assertStringNotContainsString('dev', strtolower($constraint));
+            }
+        }
+        return $channel;
+    }
+
 }
