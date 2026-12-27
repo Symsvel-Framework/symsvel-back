@@ -290,7 +290,10 @@ final class DocumentStorageSetupTest extends TestCase
             return;
         }
         $root = str_replace(DIRECTORY_SEPARATOR, '/', realpath($this->workspace).DIRECTORY_SEPARATOR.'storage');
-        self::assertSame("STORAGE_ROOT=".$root."\nSTORAGE_PUBLIC_URL=\n", $env);
+        self::assertSame("STORAGE_ROOT=".$root."\nSTORAGE_PUBLIC_URL=https://storage.ci.example.test/media\n", $env);
+        // The resolver must initialize without project-local origin configuration.
+        [, $publicUrl] = explode('STORAGE_PUBLIC_URL=', trim($env), 2);
+        self::assertInstanceOf(\SymSvel\Module\Documents\Storage\StorageUrlResolver::class, new \SymSvel\Module\Documents\Storage\StorageUrlResolver($publicUrl));
         foreach (['public', 'private', 'system'] as $space) {
             self::assertDirectoryExists($root.'/'.$space);
         }
