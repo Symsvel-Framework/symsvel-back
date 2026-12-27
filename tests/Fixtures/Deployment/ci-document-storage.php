@@ -12,7 +12,7 @@ use App\Setup\DocumentStorageSetup;
  */
 function documentStorageEnvironment(string $backend): string
 {
-    $storage = DocumentStorageSetup::prepare($backend, '', false);
+    $storage = DocumentStorageSetup::prepare($backend, 'https://storage.ci.example.test/media', false);
     DocumentStorageSetup::assertParameters($storage);
 
     $lines = '';
