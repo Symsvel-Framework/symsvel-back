@@ -279,6 +279,23 @@ final class DocumentStorageSetupTest extends TestCase
         }
     }
 
+    public function testCiStorageEnvironmentIsOptionalAndIsolated(): void
+    {
+        require_once dirname(__DIR__).'/Fixtures/Deployment/ci-document-storage.php';
+        $env = \App\Tests\Fixtures\Deployment\documentStorageEnvironment($this->backend);
+        self::assertFileDoesNotExist($this->backend.'/.env.local');
+        if (!DocumentStorageSetup::available()) {
+            self::assertSame('', $env);
+            self::assertDirectoryDoesNotExist($this->workspace.'/storage');
+            return;
+        }
+        $root = str_replace(DIRECTORY_SEPARATOR, '/', realpath($this->workspace).DIRECTORY_SEPARATOR.'storage');
+        self::assertSame("STORAGE_ROOT=".$root."\nSTORAGE_PUBLIC_URL=\n", $env);
+        foreach (['public', 'private', 'system'] as $space) {
+            self::assertDirectoryExists($root.'/'.$space);
+        }
+    }
+
     public function testRealToolingProvisioningWhenDocumentsIsInstalled(): void
     {
         if (!DocumentStorageSetup::available()) {
