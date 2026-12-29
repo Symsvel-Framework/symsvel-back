@@ -37,6 +37,12 @@ The dev skeleton locks Symfony 8.1.12, Doctrine ORM 3.7.5, DBAL 4.6.0, Migration
 
 Weekly scheduled QA checks out dev for the existing native resolver (BO-only, all, optional Tracking), audits its resolved lock, and runs the real Windows SQLite installation with the existing fixture. The resolver alone is not an installation or a four-engine CT. Tooling separately exercises its database matrix. No production or deployment credentials are used.
 
+### Routage Documents dans le CT Windows / Documents routing in the Windows CT (2026-12-29)
+
+FR : depuis Documents v1.1.0, la recette Flex 1.0 installe `config/routes/documents.yaml` conformément à l'ADR 0003. Le CT Windows exige désormais ce fichier et vérifie avec le routeur Symfony réel que les méthodes GET et PUT de `/apibo/documents/image-policy` correspondent aux routes nommées du module. Les contrôles existants (bundle, migrations, stockage, Setup, canal et healthcheck) restent obligatoires. La qualification des droits métier et des CT indépendants n'est pas remplacée par ce contrôle de routage.
+
+EN: since Documents v1.1.0, Flex recipe 1.0 installs `config/routes/documents.yaml` under ADR 0003. The Windows CT now requires this file and uses the actual Symfony router to verify that GET and PUT on `/apibo/documents/image-policy` match the named module routes. Existing bundle, migration, storage, Setup, channel and healthcheck checks remain mandatory. This routing check does not replace business permissions qualification or independent crash tests.
+
 ## Modèle de CD initiale du Back / Initial backend CD (2026-12-01)
 
 FR : le squelette fournit `.github/workflows/deploy.yml.stub` et le script SSH `.github/scripts/deploy-backend.sh`. Le modèle est inactif dans le framework, à activer uniquement dans le projet consommateur. La CI Linux vérifie la syntaxe Bash et les refus sur un dépôt Git local réel avec Composer simulé : répertoire non vide, état Setup, lien symbolique et commit obsolète ; le clone neuf doit utiliser le lock avec les dépendances dev. Aucun accès SSH réel ni secret dans ce test. Aucun changement dans le Setup. La fixture de livraison incrémentale vérifie aussi le fast-forward Git, les fichiers privés préservés, les refus et l'ordre des commandes. Le CT réel reste obligatoire.

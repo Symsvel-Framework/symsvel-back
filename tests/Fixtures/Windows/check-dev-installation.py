@@ -116,8 +116,24 @@ try:
         bundles = (workspace / "backend/config/bundles.php").read_text(encoding="utf-8")
         if "DocumentsBundle::class" not in bundles and "DocumentsBundle' " not in bundles and "DocumentsBundle' =>" not in bundles:
             raise RuntimeError("Native Documents Flex bundle missing")
-        if (workspace / "backend/config/routes/documents.yaml").exists():
-            raise RuntimeError("Unexpected Documents generic route import")
+        backend = workspace / "backend"
+        if not (backend / "config/routes/documents.yaml").is_file():
+            raise RuntimeError("Native Documents Flex route import missing")
+        # Qualify the actual Symfony router, not just the presence of the recipe file.
+        for method, route in (
+            ("GET", "symsvel_documents_image_policy_read"),
+            ("PUT", "symsvel_documents_image_policy_replace"),
+        ):
+            result = subprocess.run(
+                ["php", "bin/console", "router:match", "/apibo/documents/image-policy",
+                 "--method=" + method, "--no-ansi", "--no-interaction"],
+                cwd=backend, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                encoding="utf-8", errors="replace", timeout=60,
+            )
+            if result.returncode != 0 or not re.search(
+                r"(?<![\w])" + re.escape(route) + r"(?![\w])", result.stdout
+            ):
+                raise RuntimeError(f"Native Documents {method} route mismatch: {result.stdout}")
         channel = json.loads((workspace / "backend/.symsvel/project.json").read_text())
         if channel.get("channel") != "dev":
             raise RuntimeError("Project channel was not preserved")
