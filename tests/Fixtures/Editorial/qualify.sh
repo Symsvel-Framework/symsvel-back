@@ -33,7 +33,7 @@ composer --working-dir="$target" update --no-install --no-scripts --no-plugins -
 php "$solver" "$target" --verify "$variant"
 composer --working-dir="$target" audit --locked
 composer --working-dir="$target" install --no-scripts --no-interaction --no-progress --prefer-dist
-for slug in core tooling module-settings module-auth module-contents module-menus module-gdpr; do
+for slug in core tooling module-settings module-auth module-contents module-menus module-gdpr module-documents module-languages; do
     test -L "$target/vendor/symsvel-framework/$slug"
     test "$(realpath "$target/vendor/symsvel-framework/$slug")" = "$(realpath "$sources/$slug")"
     expected="$(git -C "$sources/$slug" rev-parse HEAD)"
