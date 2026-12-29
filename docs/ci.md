@@ -17,6 +17,12 @@ La publication de tags `vX.Y.Z` par `.github/workflows/release.yml` s'exécute s
 
 L'audit du lock a détecté neuf avis concernant `twig/twig` (CVE-2026-133763 à 133768, 133770 à 133772). Le plancher de Twig est relevé à `^3.31.1` et le lock doit être résolu par une mise à jour ciblée Composer (`--with-dependencies --minimal-changes`), avec les audits complet et production. Aucun avis ignoré, aucune modification des contrôles CI. Le CT reste nécessaire.
 
+### Correctif EmailValidator (29/12/2026) / EmailValidator security fix (2026-12-29)
+
+FR : les avis PKSA-q5t3-8g8c-p7t9 et PKSA-vkg8-98zx-4wms affectent la version 4.0.5 du package transitif `egulias/email-validator` requis par Symfony Mailer. Mettre à jour uniquement ce package vers 4.0.7 avec Composer (`composer update egulias/email-validator:4.0.7 --minimal-changes --no-scripts`), sans modifier les contraintes du squelette ni ignorer d'avis. Valider le manifeste et les audits du lock complet et production ; CI et CT restent obligatoires avant publication stable.
+
+EN: advisories PKSA-q5t3-8g8c-p7t9 and PKSA-vkg8-98zx-4wms affect version 4.0.5 of the transitive `egulias/email-validator` package required by Symfony Mailer. Update only this package to 4.0.7 with Composer (`composer update egulias/email-validator:4.0.7 --minimal-changes --no-scripts`), without changing skeleton constraints or ignoring advisories. Validate the manifest and full and production lock audits; CI and crash tests remain mandatory before stable publication.
+
 ## Promotion stable du 24/11/2026
 
 Le Back requiert Core `^1.3` et Tooling `^1.5`. Régénérer le lock par `composer update symsvel-framework/core symsvel-framework/tooling --with-dependencies --minimal-changes --no-scripts`, puis valider le manifeste et les audits complet et production. Le test `StandaloneSetupPhpCliTest` exige désormais le résolveur PHP CLI dans Tooling stable : une absence est un échec, pas un test ignoré. Le parcours de premier déploiement utilise encore `composer install` avec les dépendances de développement ; `--no-dev` n'est pas validé pour le Setup initial.
