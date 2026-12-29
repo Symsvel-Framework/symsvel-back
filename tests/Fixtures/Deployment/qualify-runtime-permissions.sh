@@ -7,7 +7,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 php="$(command -v php)"
 case "$(uname -s):$#:${1:-}" in
-    Linux:0:)
+    Linux:0:|Linux:1:--interactive-production)
         writer=www-data
         environment=prod
         command -v setfacl >/dev/null
@@ -34,17 +34,19 @@ trap cleanup EXIT
 chmod 0755 "$workspace"
 mkdir "$target"
 git -C "$root" archive HEAD | tar -x -C "$target"
-# Use precisely the dependencies already resolved by the dev integration job.
+# Use precisely the dependencies already installed by the calling CI job.
 # Dereference the CI path repository so the second account needs no access to
 # the runner's checkout or home. No credentials or application data are copied.
 cp "$root/composer.json" "$root/composer.lock" "$target/"
 # Composer initializes configured path repositories even for run-script.
-# Preserve the relative repository URL and its exact checked-out sources,
-# without copying Git metadata, checkout credentials or resolving dependencies.
-test -f "$root/.symtooling-ci/composer.json"
-mkdir "$target/.symtooling-ci"
-git -C "$root/.symtooling-ci" archive HEAD | tar -x -C "$target/.symtooling-ci"
-cmp "$root/.symtooling-ci/composer.json" "$target/.symtooling-ci/composer.json"
+# Preserve the exact dev checkout only if the manifest uses that repository.
+# Stable qualification uses the installed tagged package from composer.lock.
+if "$php" -r '$manifest = json_decode(file_get_contents($argv[1]), true, 512, JSON_THROW_ON_ERROR); foreach ($manifest["repositories"] ?? [] as $repository) { if (is_array($repository) && ($repository["type"] ?? null) === "path" && ($repository["url"] ?? null) === "./.symtooling-ci") { exit(0); } } exit(1);' "$root/composer.json"; then
+    test -f "$root/.symtooling-ci/composer.json"
+    mkdir "$target/.symtooling-ci"
+    git -C "$root/.symtooling-ci" archive HEAD | tar -x -C "$target/.symtooling-ci"
+    cmp "$root/.symtooling-ci/composer.json" "$target/.symtooling-ci/composer.json"
+fi
 rsync -aL "$root/vendor/" "$target/vendor/"
 cd "$target"
 export APP_ENV="$environment" APP_DEBUG=0 APP_SECRET=symsvel-runtime-fixture-only
@@ -88,7 +90,23 @@ if [[ "$environment" == dev ]]; then
     test "$(root_identity)" = "$identity_before"
     test "$(root_acl)" = "$acl_before"
 else
-    SYMSVEL_PRODUCTION_HTTP_USER="$writer" composer run-script post-install-cmd --no-interaction
+    if [[ "${1:-}" == --interactive-production ]]; then
+        # The real Composer Event IO is exercised on a PTY. Cancellation must
+        # leave the fresh anchors untouched; --no-interaction must not ask even
+        # on a TTY. Reset only the disposable fixture's unshared roots before the
+        # successful split-account installation.
+        python3 "$root/tests/Fixtures/Deployment/qualify-composer-http-account.py" cancel "$writer"
+        test ! -e var/cache
+        test ! -e var/log
+        python3 "$root/tests/Fixtures/Deployment/qualify-composer-http-account.py" unattended "$writer"
+        test -d var/cache
+        test -d var/log
+        ! getfacl -cp var/cache var/log | grep -q "^default:user:$writer:"
+        rm -rf -- var/cache var/log
+        python3 "$root/tests/Fixtures/Deployment/qualify-composer-http-account.py" manual "$writer"
+    else
+        SYMSVEL_PRODUCTION_HTTP_USER="$writer" composer run-script post-install-cmd --no-interaction
+    fi
     identity_before="$(root_identity)"
     acl_before="$(root_acl)"
 fi
